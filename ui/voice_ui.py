@@ -1,5 +1,6 @@
 """Sprachsteuerung im Hauptfenster: erkannte Sätze in Aktionen umsetzen und aus Korrekturen lernen."""
 import logging
+import re
 import time
 
 from PyQt6.QtCore import QObject, QTimer
@@ -83,19 +84,24 @@ class VoiceController(QObject):
         window = self.window
         if command.kind == vc.SONG:
             retries = self._retries_of_previous()
+            text, book, choices = self._resolve_book(command.text)
             self._voice_loading = True
             try:
-                window.search_input.setText(command.text)
-                window._execute_search(command.text)
-                if window.results_list.isVisible() and window._results:     # mehrere Treffer: bester zuerst
-                    window._hide_search_list()
-                    window._load_song(window._results[0])
+                if choices:                                                  # Liederbuch unbekannt: zur Auswahl anzeigen
+                    window._show_song_list(choices)
+                else:
+                    window.search_input.setText(text)
+                    window._execute_search(text)
+                    if window.results_list.isVisible() and window._results:     # mehrere Treffer: bester zuerst
+                        window._hide_search_list()
+                        window._load_song(window._results[0])
             finally:
                 self._voice_loading = False
             song = window.current_song_summary
-            if song is not None:
-                self._pending = {"phrase": phrase, "text": command.text, "number": str(song.nummer),
-                                 "when": time.time(), "retries": retries}
+            number = "" if choices else (str(song.nummer) if song is not None else None)
+            if number is not None:
+                self._pending = {"phrase": phrase, "text": command.text, "number": number, "when": time.time(),
+                                 "retries": retries, "book": book}
                 self._accept_timer.start(ACCEPT_AFTER_S * 1000)
         elif command.kind == vc.SHOW:
             if window.current_song_full:
@@ -110,6 +116,39 @@ class VoiceController(QObject):
             if gallery is not None and gallery.isVisible():
                 gallery.step(1 if command.kind == vc.NEXT else -1)
 
+    def _resolve_book(self, text: str):
+        """„30 aus dem schwarzen“: Wörter hinter der Nummer sind das Liederbuch. Gelerntes Präfix → ``(suchtext, buch, None)``;
+        unbekanntes Buch → alle Lieder mit dieser Nummer zur Auswahl ``(text, buch, lieder)``; sonst unverändert."""
+        match = re.match(r"^(\d+)\s+(\D.*)$", text)
+        if not match:
+            return text, "", None
+        number, book = int(match.group(1)), match.group(2).strip()
+        prefix = self.learning.book_prefix(book)
+        if prefix is not None:
+            return f"{prefix}{number}", book, None
+        found, seen = [], set()
+        for summary in self.window.db.all_songs():
+            key = str(summary.nummer).lower().replace(" ", "")
+            parts = re.fullmatch(r"([a-z]*)0*(\d+)", key)
+            if parts and int(parts.group(2)) == number:
+                for song in self.window.db.search_songs(f"{parts.group(1)}{number}"):
+                    if song.rowid not in seen:
+                        seen.add(song.rowid)
+                        found.append(song)
+        if len(found) == 1:
+            return f"{self._prefix_of(found[0])}{number}", book, None
+        return text, book, (found or None)
+
+    @staticmethod
+    def _prefix_of(song) -> str:
+        match = re.match(r"[a-z]*", str(song.nummer).lower().replace(" ", ""))
+        return match.group(0) if match else ""
+
+    def _learn_book_of(self, pending: dict, song) -> None:
+        book = pending.get("book")
+        if book and song is not None:
+            self.learning.learn_book(book, self._prefix_of(song))
+
     # --- Lernen ----------------------------------------------------------------------------------------------------
     def on_song_loaded(self, song) -> None:
         """Vom Hauptfenster bei jedem geladenen Lied. Per Hand gewählt kurz nach einem Sprachbefehl = Korrektur."""
@@ -121,6 +160,7 @@ class VoiceController(QObject):
         self._pending = None
         self._accept_timer.stop()
         if time.time() - pending["when"] <= CORRECTION_WITHIN_S:
+            self._learn_book_of(pending, song)
             self.learning.rejected(pending["phrase"], pending["text"], str(song.nummer))
             for phrase, text, _number in pending["retries"]:          # auch die früheren Versuche meinten dieses Lied
                 self.learning.rejected(phrase, text, str(song.nummer))
@@ -159,6 +199,7 @@ class VoiceController(QObject):
         if current is None or str(current.nummer) != pending["number"]:
             return
         self.learning.accepted(pending["phrase"], pending["text"])
+        self._learn_book_of(pending, current)
         for phrase, text, number in pending["retries"]:               # frühere Versuche meinten dieses Lied
             if number != pending["number"]:
                 self.learning.rejected(phrase, text, pending["number"])

@@ -92,6 +92,16 @@ class VoiceLearning:
             self._bump(phrase, correct, 2)               # Korrektur zählt doppelt: gleich beim nächsten Mal wirksam
         self._save()
 
+    # --- Liederbücher („aus dem schwarzen“ → Präfix s) -----------------------------------------------------------------
+    def book_prefix(self, words: str):
+        """Gelerntes Präfix für Wörter hinter der Nummer (``""`` = ohne Präfix), sonst ``None``."""
+        found = self.lookup("buch:" + words)
+        return None if found is None else ("" if found == "-" else found)
+
+    def learn_book(self, words: str, prefix: str) -> None:
+        if words:
+            self.accepted("buch:" + words, prefix or "-")
+
     def reset(self) -> None:
         self._data = {}
         self._save()

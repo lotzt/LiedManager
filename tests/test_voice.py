@@ -146,3 +146,21 @@ def test_falsche_eingaben_und_buchmuster():
     assert vc.parse("Wir singen 4 aus dem Schwarz.", keys).text == "s4"
     assert vc.parse("Wir singen 7 aus den schwarzen", keys).text == "s7"     # „den“ statt „dem“
     assert vc.parse("wir singen 102", keys).text == "102"
+
+
+def test_nummer_mit_liederbuch():
+    assert vc.parse("Lied dreißig aus dem schwarzen", "Lied").text == "30 aus dem schwarzen"
+    assert vc.parse("Lied 30 aus dem Schwarzen", "Lied").text == "30 aus dem schwarzen"
+    assert vc.parse("Lied Großer Gott", "Lied").text == "großer gott"
+
+
+def test_liederbuch_lernen(tmp):
+    import os
+    from services.voice_learning import VoiceLearning
+    learning = VoiceLearning(os.path.join(str(tmp), "voice_learning.json"))
+    assert learning.book_prefix("aus dem schwarzen") is None
+    learning.learn_book("aus dem schwarzen", "s")
+    assert learning.book_prefix("aus dem schwarzen") == "s"
+    assert learning.book_prefix("aus dem schwarz") == "s"        # leicht anders erkannt
+    learning.learn_book("aus dem grünen", "")
+    assert learning.book_prefix("aus dem grünen") == ""          # Buch ohne Präfix

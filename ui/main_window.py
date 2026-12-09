@@ -680,6 +680,11 @@ class MainWindow(QMainWindow):
             self._load_song(songs[0])
             return
 
+        self._show_song_list(songs)
+
+    def _show_song_list(self, songs):
+        """Zeigt mehrere Treffer zur Auswahl (statt eines geladenen Lieds)."""
+        self.results_list.clear()
         self._results = songs
         self.title_label.hide()
         self.audio_section.setVisible(False)

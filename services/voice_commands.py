@@ -225,4 +225,6 @@ def parse(text: str, keyword="Lied"):
     number = parse_number(words)
     if number is not None and number[1] == len(words):
         return Command(SONG, f"{prefix}{number[0]}")
+    if number is not None and not prefix and words[number[1]] in {"aus", "im", "in", "vom", "von"}:
+        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}")    # „30 aus dem schwarzen“ (Liederbuch)
     return Command(SONG, " ".join(words))                         # Titel oder Textstelle
