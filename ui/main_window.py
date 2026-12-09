@@ -40,6 +40,7 @@ from ui.songplan_dialog import SongPlanDialog, plan_icon, plan_tooltip
 from ui.side_panel import TAB_IMAGES, SidePanel
 from ui.sync_ui import SyncController
 from ui.updater_ui import UpdateController
+from ui.voice_ui import VoiceController
 from ui.web_remote_ui import RemoteController
 
 log = logging.getLogger(__name__)
@@ -111,6 +112,10 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._connect_services()
         self._refresh_audio_section()
+        self.voice = VoiceController(self)       # Sprachsteuerung (nur wenn eingeschaltet)
+        self.voice.button.setParent(self.card)
+        self.voice.button.show()
+        self.voice.button.setGeometry(0, 0, t.BTN, t.BTN)
         self.remote = RemoteController(self)     # Steuerung über die eigene Website – startet nur, wenn eingeschaltet
         self.uploader = RecordingUploader(self)  # Aufnahmen automatisch auf die Website laden (wenn eingeschaltet)
         self.sync = SyncController(self)         # teilt Datenbank-Änderungen über den Sync-Server (im Hintergrund)
@@ -122,6 +127,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
+        QTimer.singleShot(1500, self.voice.configure)     # Sprachsteuerung nach dem Start einschalten, falls gewünscht
 
     # ------------------------------------------------------------------
     # Aufbau
@@ -350,7 +356,9 @@ class MainWindow(QMainWindow):
         content_width = self.CONTENT_W
         right = self.PAD_X + content_width
 
-        self.search_input.setGeometry(self.PAD_X, self.Y_SEARCH, content_width - 2 * (BTN + GAP), BTN)
+        self.search_input.setGeometry(self.PAD_X, self.Y_SEARCH, content_width - 3 * (BTN + GAP), BTN)
+        if getattr(self, "voice", None) is not None:
+            self.voice.button.setGeometry(right - 3 * BTN - 2 * GAP, self.Y_SEARCH, BTN, BTN)
         self.gong_button.setGeometry(right - 2 * BTN - GAP, self.Y_SEARCH, BTN, BTN)
         self.settings_button.setGeometry(right - BTN, self.Y_SEARCH, BTN, BTN)
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
@@ -394,6 +402,7 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
         # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen
         self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
+        self.voice.shutdown()
         self.playback.stop()
         self.camera_panel.stop_streams()
         self.pausentimer.shutdown()
@@ -602,6 +611,7 @@ class MainWindow(QMainWindow):
             self.sync.run_now()
             self.remote.configure()
             self.uploader.configure()
+            self.voice.configure()
 
     def _reload_database_if_changed(self):
         """Lädt die Datenbank neu, wenn in den Einstellungen eine andere ausgewählt wurde."""

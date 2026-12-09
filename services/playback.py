@@ -42,6 +42,10 @@ class AudioPlayback(QObject):
         self._player.setSourceDevice(buffer, QUrl())
         self._player.play()
 
+    @property
+    def is_playing(self) -> bool:
+        return self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
     def toggle(self) -> None:
         if self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self._player.pause()

@@ -137,6 +137,13 @@ ICON_BELL = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill=
   <path d="M10 20.5a2 2 0 0 0 4 0"></path>
 </svg>"""
 
+ICON_MIC = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+  stroke="{color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+  <path d="M5.5 11a6.5 6.5 0 0 0 13 0"></path>
+  <path d="M12 17.5V21M9 21h6"></path>
+</svg>"""
+
 ICON_SEARCH = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
   stroke="{color}" stroke-width="1.8" stroke-linecap="round">
   <circle cx="11" cy="11" r="7"></circle>
