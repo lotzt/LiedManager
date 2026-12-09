@@ -129,9 +129,31 @@ def _strip_keyword(words: list, keyword: str):
     return None
 
 
-def parse(text: str, keyword: str = "Lied"):
-    """Befehl aus einem erkannten Satz. ``None``, wenn das Stichwort fehlt oder nichts Verständliches folgt."""
-    words = _strip_keyword(_clean_words(text), keyword)
+def parse_keywords(text: str) -> list:
+    """Stichwörter aus dem Einstellungstext. Eine Zeile je Gruppe: ``Wort1, Wort2 = Präfix`` (ohne Präfix: nur ``Wort``
+    oder ``Wort =``). Liefert ``[(wort, präfix), …]``; z. B. „Psalm = p“ → Psalm 23 sucht p23."""
+    result = []
+    for line in (text or "").replace(";", "\n").splitlines():
+        words, _, prefix = line.partition("=")
+        prefix = re.sub(r"[^a-zäöü]", "", prefix.strip().lower())
+        for word in words.split(","):
+            word = word.strip()
+            if word and all(word.lower() != known.lower() for known, _ in result):
+                result.append((word, prefix))
+    return result
+
+
+def parse(text: str, keyword="Lied"):
+    """Befehl aus einem erkannten Satz. ``keyword``: ein Wort oder eine Liste ``[(wort, präfix), …]``.
+    ``None``, wenn kein Stichwort am Anfang steht oder nichts Verständliches folgt."""
+    keywords = [(keyword, "")] if isinstance(keyword, str) else list(keyword)
+    cleaned = _clean_words(text)
+    words, prefix = None, ""
+    for word, word_prefix in sorted(keywords, key=lambda item: -len(item[0])):    # längere Stichwörter zuerst
+        words = _strip_keyword(cleaned, word)
+        if words is not None:
+            prefix = word_prefix
+            break
     if not words:
         return None
     head = words[0]
@@ -157,11 +179,11 @@ def parse(text: str, keyword: str = "Lied"):
     if words[0] in _LETTER_WORDS and len(words) > 1:
         number = parse_number(words[1:])
         if number is not None:
-            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}")
+            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}")       # ausdrücklich genannter Buchstabe gilt
     match = re.match(r"^([a-z])(\d+)$", words[0])                 # „p102“
     if match:
         return Command(SONG, f"{match.group(1)}{int(match.group(2))}")
     number = parse_number(words)
     if number is not None and number[1] == len(words):
-        return Command(SONG, str(number[0]))
+        return Command(SONG, f"{prefix}{number[0]}")
     return Command(SONG, " ".join(words))                         # Titel oder Textstelle

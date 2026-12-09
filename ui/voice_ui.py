@@ -91,7 +91,7 @@ class VoiceController(QObject):
 
     # --- Befehle ---------------------------------------------------------------------------------------------------
     def _on_heard(self, text: str) -> None:
-        command = vc.parse(text, voice.keyword())
+        command = vc.parse(text, voice.keywords())
         log.info("Sprachsteuerung: „%s“ → %s", text, command)
         if command is None:
             return

@@ -21,7 +21,8 @@ from services.voice_audio import TARGET_RATE, SpeechSegmenter, resample
 log = logging.getLogger(__name__)
 
 KEY_ENABLED = "voice_enabled"
-KEY_KEYWORD = "voice_keyword"
+KEY_KEYWORD = "voice_keyword"            # früher: ein einzelnes Stichwort
+KEY_KEYWORDS = "voice_keywords"          # Zeilen „Wort1, Wort2 = Präfix“
 KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr empfindlich)
 DEFAULT_KEYWORD = "Lied"
 KEY_MODEL = "voice_model"
@@ -36,8 +37,19 @@ DEFAULT_MODEL = "turbo"
 THRESHOLDS = {1: 0.05, 2: 0.035, 3: 0.022, 4: 0.015, 5: 0.01}
 
 
+def keywords() -> list:
+    """Stichwörter mit Präfix: ``[(wort, präfix), …]`` (Einstellung „Stichwörter“, Standard: „Lied“ ohne Präfix)."""
+    from services.voice_commands import parse_keywords
+    s = app_settings()
+    found = parse_keywords(str(s.value(KEY_KEYWORDS, "", type=str)))
+    if not found:
+        old = str(s.value(KEY_KEYWORD, "", type=str)).strip()          # frühere Einstellung mit nur einem Stichwort
+        found = parse_keywords(old) if old else []
+    return found or [(DEFAULT_KEYWORD, "")]
+
+
 def keyword() -> str:
-    return str(app_settings().value(KEY_KEYWORD, DEFAULT_KEYWORD, type=str)).strip() or DEFAULT_KEYWORD
+    return keywords()[0][0]
 
 
 def _is_noise_label(text: str) -> bool:
@@ -264,5 +276,5 @@ class VoiceListener(QObject):
     def _transcribe(self, segment: array) -> str:
         import numpy as np
         audio = np.frombuffer(segment.tobytes(), dtype=np.int16).astype(np.float32) / 32768.0
-        parts = self._model.transcribe(audio, language="de", initial_prompt=f"{keyword()} 512. {keyword()} 303. {keyword()} p 102.")
+        parts = self._model.transcribe(audio, language="de", initial_prompt=" ".join(f"{word} {prefix} 102." for word, prefix in keywords()))
         return " ".join(getattr(p, "text", str(p)).strip() for p in parts).strip()

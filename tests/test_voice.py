@@ -92,3 +92,17 @@ def test_stichwort_lied():
     assert vc.parse("Lied weiter").kind == vc.NEXT
     assert vc.parse("Lied") is None
     assert vc.parse("Nummer 512") is None                    # ohne Stichwort nichts tun
+
+
+def test_mehrere_stichwoerter_mit_praefix():
+    keys = vc.parse_keywords("Lied =\nPsalm, Choral = p\nSpruch = s")
+    assert keys == [("Lied", ""), ("Psalm", "p"), ("Choral", "p"), ("Spruch", "s")]
+    assert vc.parse("Lied 512", keys).text == "512"
+    assert vc.parse("Psalm 23", keys).text == "p23"
+    assert vc.parse("Choral zweihundert", keys).text == "p200"
+    assert vc.parse("Spruch eins null zwei", keys).text == "s102"
+    assert vc.parse("Psalm s 5", keys).text == "s5"               # ausdrücklicher Buchstabe gilt
+    assert vc.parse("Psalm Großer Gott", keys).text == "großer gott"
+    assert vc.parse("Psalm zeigen", keys).kind == vc.SHOW
+    assert vc.parse("Hymne 3", keys) is None
+    assert vc.parse_keywords("") == []
