@@ -5,8 +5,12 @@ from services import voice_commands as vc
 from services.voice_audio import SpeechSegmenter, resample
 
 
+def _p(text, keyword="Computer"):
+    return vc.parse(text, keyword)
+
+
 def _song(text, keyword="Computer"):
-    command = vc.parse(text, keyword)
+    command = _p(text, keyword)
     assert command is not None and command.kind == vc.SONG, (text, command)
     return command.text
 
@@ -29,20 +33,20 @@ def test_titel_und_textstellen():
 
 
 def test_stichwort_pflicht_und_unschaerfe():
-    assert vc.parse("Lied 512") is None                      # ohne Stichwort nichts tun
-    assert vc.parse("wir singen jetzt Lied 512") is None
-    assert vc.parse("Komputer Lied 5").text == "5"           # leicht anders erkannt
-    assert vc.parse("hallo computer zurück").kind == vc.PREV
-    assert vc.parse("Liedmanager lied 7", "LiedManager").text == "7"
+    assert _p("Lied 512") is None                      # ohne Stichwort nichts tun
+    assert _p("wir singen jetzt Lied 512") is None
+    assert _p("Komputer Lied 5").text == "5"           # leicht anders erkannt
+    assert _p("hallo computer zurück").kind == vc.PREV
+    assert _p("Liedmanager lied 7", "LiedManager").text == "7"
 
 
 def test_steuerbefehle():
-    assert vc.parse("Computer zeigen").kind == vc.SHOW
-    assert vc.parse("Computer Beamer").kind == vc.SHOW
-    assert vc.parse("Computer schließen").kind == vc.CLOSE
-    assert vc.parse("Computer weiter").kind == vc.NEXT
-    assert vc.parse("Computer zurück").kind == vc.PREV
-    assert vc.parse("Computer") is None
+    assert _p("Computer zeigen").kind == vc.SHOW
+    assert _p("Computer Beamer").kind == vc.SHOW
+    assert _p("Computer schließen").kind == vc.CLOSE
+    assert _p("Computer weiter").kind == vc.NEXT
+    assert _p("Computer zurück").kind == vc.PREV
+    assert _p("Computer") is None
 
 
 def test_sprachabschnitte():
@@ -74,3 +78,17 @@ def test_geraeuschbeschriftungen_und_lauter_raum():
     for chunk in [speech] * 6 + [hum] * 15:
         out += seg.feed(chunk)
     assert len(out) == 1
+
+
+def test_stichwort_lied():
+    assert vc.parse("Lied 512").text == "512"
+    assert vc.parse("Lied 512.", "Lied").text == "512"
+    assert vc.parse("Lied p 102").text == "p102"
+    assert vc.parse("Lied zweihundertzwölf").text == "212"
+    assert vc.parse("Lied Nummer 303").text == "303"
+    assert vc.parse("Lied Großer Gott").text == "großer gott"
+    assert vc.parse("Lied zeigen").kind == vc.SHOW
+    assert vc.parse("Lied schließen").kind == vc.CLOSE
+    assert vc.parse("Lied weiter").kind == vc.NEXT
+    assert vc.parse("Lied") is None
+    assert vc.parse("Nummer 512") is None                    # ohne Stichwort nichts tun

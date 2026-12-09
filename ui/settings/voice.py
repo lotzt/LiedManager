@@ -11,7 +11,7 @@ class VoiceTab:
         self.voice_checkbox = self._checkbox("Sprachsteuerung einschalten")
         self.voice_checkbox.setToolTip("Das Programm hört mit und reagiert auf das Stichwort")
         self.voice_keyword_input = self._line_edit(voice.DEFAULT_KEYWORD)
-        self.voice_keyword_input.setToolTip("Wort, mit dem jeder Befehl beginnt, z. B. „Computer“")
+        self.voice_keyword_input.setToolTip("Wort, mit dem jeder Befehl beginnt, z. B. „Lied“ oder „Computer“")
         self.voice_sens_combo = QComboBox()
         for level, label in ((1, "Unempfindlich (lauter Raum)"), (2, "Eher unempfindlich"), (3, "Normal"),
                              (4, "Eher empfindlich"), (5, "Sehr empfindlich (leise Stimme)")):
@@ -28,8 +28,8 @@ class VoiceTab:
                                  self._field("Empfindlichkeit", self.voice_sens_combo), equal=True),
                 self._field("Erkennungsmodell", self.voice_model_combo),
                 title="Sprachsteuerung",
-                info="Befehle: „Computer, Lied 512“ · „Computer, Lied p 102“ · „Computer, Lied Großer Gott“ · "
-                     "„Computer, zeigen“ · „Computer, schließen“ · „Computer, weiter / zurück“ (Galerie). "
+                info="Befehle (mit Stichwort „Lied“): „Lied 512“ · „Lied p 102“ · „Lied Großer Gott“ · "
+                     "„Lied zeigen“ · „Lied schließen“ · „Lied weiter / zurück“ (Galerie). "
                      "Die Erkennung läuft offline im Programm; beim ersten Einschalten wird einmalig das Sprachmodell "
                      "geladen (je nach Wahl 140–570 MB). Mikrofon: siehe Reiter „Audio“. Während Aufnahme oder Liedwiedergabe "
                      "pausiert die Sprachsteuerung automatisch."),

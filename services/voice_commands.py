@@ -129,7 +129,7 @@ def _strip_keyword(words: list, keyword: str):
     return None
 
 
-def parse(text: str, keyword: str = "Computer"):
+def parse(text: str, keyword: str = "Lied"):
     """Befehl aus einem erkannten Satz. ``None``, wenn das Stichwort fehlt oder nichts Verständliches folgt."""
     words = _strip_keyword(_clean_words(text), keyword)
     if not words:

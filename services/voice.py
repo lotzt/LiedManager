@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 KEY_ENABLED = "voice_enabled"
 KEY_KEYWORD = "voice_keyword"
 KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr empfindlich)
-DEFAULT_KEYWORD = "Computer"
+DEFAULT_KEYWORD = "Lied"
 KEY_MODEL = "voice_model"
 _BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 # Schlüssel -> (Dateiname, Mindestgröße zur Prüfung des Downloads, Anzeigename). „turbo“ versteht Deutsch deutlich besser.
@@ -264,5 +264,5 @@ class VoiceListener(QObject):
     def _transcribe(self, segment: array) -> str:
         import numpy as np
         audio = np.frombuffer(segment.tobytes(), dtype=np.int16).astype(np.float32) / 32768.0
-        parts = self._model.transcribe(audio, language="de", initial_prompt=f"{keyword()}, Lied 512.")
+        parts = self._model.transcribe(audio, language="de", initial_prompt=f"{keyword()} 512. {keyword()} 303. {keyword()} p 102.")
         return " ".join(getattr(p, "text", str(p)).strip() for p in parts).strip()

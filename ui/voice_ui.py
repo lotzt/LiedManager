@@ -84,7 +84,7 @@ class VoiceController(QObject):
         self.button.setIcon(w.themed_icon(w.ICON_MIC, color, 20))
         keyword = voice.keyword()
         if on:
-            tip = f"Sprachsteuerung: {self._status}\nSag „{keyword}, Lied 512“. Klick = ausschalten"
+            tip = f"Sprachsteuerung: {self._status}\nSag „{keyword} 512“. Klick = ausschalten"
         else:
             tip = "Sprachsteuerung: aus. Klick = einschalten"
         self.button.setToolTip(tip)
