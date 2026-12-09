@@ -106,3 +106,30 @@ def test_mehrere_stichwoerter_mit_praefix():
     assert vc.parse("Psalm zeigen", keys).kind == vc.SHOW
     assert vc.parse("Hymne 3", keys) is None
     assert vc.parse_keywords("") == []
+
+
+def test_stichwort_mit_auslassung():
+    keys = vc.parse_keywords("Lied =\nLasst uns ... singen =\nWir singen … = p")
+    assert ("Lasst uns ... singen", "") in keys
+    assert vc.parse("Lasst uns Lied 512 singen", keys).text == "512"
+    assert vc.parse("Lasst uns das Lied 512 singen.", keys).text == "512"
+    assert vc.parse("Lasst uns Großer Gott singen", keys).text == "großer gott"
+    assert vc.parse("Wir singen 23", keys).text == "p23"
+    assert vc.parse("Lasst uns singen", keys) is None
+    assert vc.parse("Lasst uns 512", keys) is None              # Ende „singen“ fehlt
+    assert vc.normalize_phrase("Lied 512.") == "lied 512"
+
+
+def test_lernen(tmp):
+    import os
+    from services.voice_learning import VoiceLearning
+    path = os.path.join(str(tmp), "voice_learning.json")
+    learning = VoiceLearning(path)
+    assert learning.lookup("lied 512") is None
+    learning.accepted("lied 512", "512")
+    assert learning.lookup("lied 512") == "512"
+    learning.rejected("lied 512", "512", "p102")                 # stattdessen p102 gewählt
+    assert VoiceLearning(path).lookup("lied 512") == "p102"      # bleibt nach Neustart erhalten
+    assert learning.lookup("lied 513") is None                   # andere Nummer: nichts Gelerntes
+    learning.reset()
+    assert VoiceLearning(path).lookup("lied 512") is None

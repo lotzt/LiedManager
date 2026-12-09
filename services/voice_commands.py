@@ -129,6 +129,35 @@ def _strip_keyword(words: list, keyword: str):
     return None
 
 
+def normalize_phrase(text: str) -> str:
+    """Satz in einheitlicher Form (Kleinbuchstaben, ohne Satzzeichen) – Schlüssel für das Gelernte."""
+    return " ".join(_clean_words(text))
+
+
+_FILLER = {"das", "die", "den", "dem", "gemeinsam", "bitte", "mal", "nun", "jetzt", "noch", "unser", "unsere", "unter"}
+
+
+def _match_pattern(words: list, pattern: str):
+    """Stichwort mit Auslassung („lasst uns … singen“): Anfang und Ende müssen passen, dazwischen steht das Lied.
+    Liefert die Wörter dazwischen oder ``None``."""
+    head, _, tail = re.sub(r"\.{3}|…", "…", pattern).partition("…")
+    head_words, tail_words = _clean_words(head), _clean_words(tail)
+
+    def same(heard: str, wanted: str) -> bool:
+        return heard == wanted or difflib.SequenceMatcher(None, heard, wanted).ratio() >= 0.8
+
+    if len(words) < len(head_words) + len(tail_words) + 1:
+        return None
+    if not all(same(w, k) for w, k in zip(words, head_words)):
+        return None
+    if tail_words and not all(same(w, k) for w, k in zip(words[len(words) - len(tail_words):], tail_words)):
+        return None
+    middle = words[len(head_words):len(words) - len(tail_words)]
+    while len(middle) > 1 and middle[0] in _FILLER:
+        middle = middle[1:]
+    return middle or None
+
+
 def parse_keywords(text: str) -> list:
     """Stichwörter aus dem Einstellungstext. Eine Zeile je Gruppe: ``Wort1, Wort2 = Präfix`` (ohne Präfix: nur ``Wort``
     oder ``Wort =``). Liefert ``[(wort, präfix), …]``; z. B. „Psalm = p“ → Psalm 23 sucht p23."""
@@ -150,7 +179,8 @@ def parse(text: str, keyword="Lied"):
     cleaned = _clean_words(text)
     words, prefix = None, ""
     for word, word_prefix in sorted(keywords, key=lambda item: -len(item[0])):    # längere Stichwörter zuerst
-        words = _strip_keyword(cleaned, word)
+        pattern = "…" in word or "..." in word
+        words = _match_pattern(cleaned, word) if pattern else _strip_keyword(cleaned, word)
         if words is not None:
             prefix = word_prefix
             break

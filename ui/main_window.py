@@ -113,9 +113,6 @@ class MainWindow(QMainWindow):
         self._connect_services()
         self._refresh_audio_section()
         self.voice = VoiceController(self)       # Sprachsteuerung (nur wenn eingeschaltet)
-        self.voice.button.setParent(self.card)
-        self.voice.button.show()
-        self.voice.button.setGeometry(0, 0, t.BTN, t.BTN)
         self.remote = RemoteController(self)     # Steuerung über die eigene Website – startet nur, wenn eingeschaltet
         self.uploader = RecordingUploader(self)  # Aufnahmen automatisch auf die Website laden (wenn eingeschaltet)
         self.sync = SyncController(self)         # teilt Datenbank-Änderungen über den Sync-Server (im Hintergrund)
@@ -356,9 +353,7 @@ class MainWindow(QMainWindow):
         content_width = self.CONTENT_W
         right = self.PAD_X + content_width
 
-        self.search_input.setGeometry(self.PAD_X, self.Y_SEARCH, content_width - 3 * (BTN + GAP), BTN)
-        if getattr(self, "voice", None) is not None:
-            self.voice.button.setGeometry(right - 3 * BTN - 2 * GAP, self.Y_SEARCH, BTN, BTN)
+        self.search_input.setGeometry(self.PAD_X, self.Y_SEARCH, content_width - 2 * (BTN + GAP), BTN)
         self.gong_button.setGeometry(right - 2 * BTN - GAP, self.Y_SEARCH, BTN, BTN)
         self.settings_button.setGeometry(right - BTN, self.Y_SEARCH, BTN, BTN)
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
@@ -744,6 +739,9 @@ class MainWindow(QMainWindow):
         self.recording_panel.setVisible(True)
         self._remember_query(song.nummer)
         self.search_input.setFocus()
+        voice_control = getattr(self, "voice", None)
+        if voice_control is not None:
+            voice_control.on_song_loaded(song)
 
     # ------------------------------------------------------------------
     # Bilder-Ablage (Drag & Drop) und Beamer-Galerie
@@ -813,6 +811,9 @@ class MainWindow(QMainWindow):
         if not self.current_song_full:
             return
 
+        voice_control = getattr(self, "voice", None)
+        if voice_control is not None:
+            voice_control.on_presented()
         atem.switch("presentation")
         if self.current_song_summary is not None:
             songlog.record(self.current_song_summary.nummer, self.current_song_summary.titel)

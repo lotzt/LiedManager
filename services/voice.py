@@ -25,6 +25,7 @@ KEY_KEYWORD = "voice_keyword"            # früher: ein einzelnes Stichwort
 KEY_KEYWORDS = "voice_keywords"          # Zeilen „Wort1, Wort2 = Präfix“
 KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr empfindlich)
 DEFAULT_KEYWORD = "Lied"
+DEFAULT_KEYWORDS = "Lied =\nLasst uns ... singen =\nWir singen ... ="
 KEY_MODEL = "voice_model"
 _BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 # Schlüssel -> (Dateiname, Mindestgröße zur Prüfung des Downloads, Anzeigename). „turbo“ versteht Deutsch deutlich besser.
@@ -45,7 +46,10 @@ def keywords() -> list:
     if not found:
         old = str(s.value(KEY_KEYWORD, "", type=str)).strip()          # frühere Einstellung mit nur einem Stichwort
         found = parse_keywords(old) if old else []
-    return found or [(DEFAULT_KEYWORD, "")]
+    if not found:
+        from services.voice_commands import parse_keywords as _parse
+        found = _parse(DEFAULT_KEYWORDS)
+    return found
 
 
 def keyword() -> str:
