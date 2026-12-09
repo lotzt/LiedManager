@@ -40,12 +40,22 @@ def model_path() -> str:
     return str(folder / MODEL_NAME)
 
 
+_engine_error = ""
+
+
 def engine_available() -> bool:
+    global _engine_error
     try:
-        import pywhispercpp  # noqa: F401
-    except Exception:
+        from pywhispercpp.model import Model  # noqa: F401
+    except Exception as exc:
+        _engine_error = f"{type(exc).__name__}: {exc}"
+        log.warning("Spracherkennung nicht ladbar", exc_info=True)
         return False
     return True
+
+
+def engine_error() -> str:
+    return _engine_error
 
 
 class VoiceListener(QObject):
@@ -73,7 +83,7 @@ class VoiceListener(QObject):
         if self.active:
             return True
         if not engine_available():
-            self.error.emit("Die Spracherkennung (pywhispercpp) ist in dieser Programmversion nicht enthalten.")
+            self.error.emit("Die Spracherkennung (pywhispercpp) lässt sich nicht laden.\n" + engine_error())
             return False
         try:
             self._open_capture()

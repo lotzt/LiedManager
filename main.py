@@ -25,7 +25,23 @@ def _windows_app_id() -> None:
             pass
 
 
+def _voice_selftest(path: str) -> int:
+    """Prüfung für den Build: lädt die Spracherkennung wie das Programm und schreibt das Ergebnis in eine Datei."""
+    import traceback
+    try:
+        from pywhispercpp.model import Model  # noqa: F401
+        import numpy  # noqa: F401
+        text = "OK"
+    except Exception:
+        text = "FEHLER\n" + traceback.format_exc()
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return 0 if text == "OK" else 1
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--voice-selftest":
+        return _voice_selftest(sys.argv[2])
     if not getattr(sys, "frozen", False):
         import bootstrap  # nur im Quellcode: installiert fehlende Pakete (die gebaute App bringt alles mit)
         bootstrap.ensure_dependencies()

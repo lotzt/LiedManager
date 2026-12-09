@@ -66,6 +66,12 @@ jobs:
           if-no-files-found: ignore
       - name: App bauen (PyInstaller)
         run: pyinstaller --noconfirm LiedManager.spec
+      - name: Spracherkennung im gebauten Programm prüfen
+        shell: pwsh
+        run: |
+          Start-Process -FilePath "dist\LiedManager\LiedManager.exe" -ArgumentList "--voice-selftest","voice.txt" -Wait
+          Get-Content voice.txt
+          if ((Get-Content voice.txt -Raw).Trim() -ne "OK") { exit 1 }
       - name: Installer bauen (Inno Setup)
         shell: pwsh
         run: |
@@ -119,6 +125,11 @@ jobs:
         run: python -X faulthandler tools/smoke_test.py
       - name: App bauen (PyInstaller)
         run: pyinstaller --noconfirm LiedManager.spec
+      - name: Spracherkennung im gebauten Programm prüfen
+        run: |
+          dist/LiedManager.app/Contents/MacOS/LiedManager --voice-selftest voice.txt || true
+          cat voice.txt
+          test "$(cat voice.txt)" = "OK"
       - name: Signieren
         run: |
           APP="dist/LiedManager.app"

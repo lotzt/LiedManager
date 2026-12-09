@@ -8,7 +8,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_all, collect_submodules
 
 ROOT = Path(SPECPATH)  # noqa: F821  (von PyInstaller bereitgestellt)
 BUILD = ROOT / "build"
@@ -36,9 +36,10 @@ if importlib.util.find_spec("playwright"):          # „Bei CCLI melden“: nur
     datas += collect_data_files("playwright")        # enthält den Playwright-Treiber; genutzt wird der installierte Chrome/Edge
     hiddenimports += collect_submodules("playwright")
 if importlib.util.find_spec("pywhispercpp"):         # Sprachsteuerung: Erkennungs-Bibliothek samt nativer Dateien
-    datas += collect_data_files("pywhispercpp")
-    hiddenimports += collect_submodules("pywhispercpp")
-    binaries += collect_dynamic_libs("pywhispercpp")
+    _wd, _wb, _wh = collect_all("pywhispercpp")       # Python-Teile, Programmdateien (.pyd/.dylib) und Abhängigkeiten
+    datas += _wd
+    binaries += _wb
+    hiddenimports += _wh + ["numpy", "requests", "tqdm", "platformdirs"]
 for module in ("PyATEMMax", "ATEM"):
     if importlib.util.find_spec(module):
         hiddenimports += collect_submodules(module)
