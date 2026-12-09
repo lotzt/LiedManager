@@ -26,7 +26,7 @@ class VoiceController(QObject):
         self.listener.error.connect(self._on_error)
         self.learning = VoiceLearning()
         self._voice_loading = False
-        self._pending = None                      # (satz, suchtext, liednummer, zeitpunkt) des zuletzt per Sprache gewählten Lieds
+        self._pending = None                      # zuletzt per Sprache gewähltes Lied: Satz, Suchtext, Nummer, Zeit, frühere Versuche
         self._accept_timer = QTimer(self)
         self._accept_timer.setSingleShot(True)
         self._accept_timer.timeout.connect(self._accept_pending)
@@ -82,7 +82,7 @@ class VoiceController(QObject):
     def _run(self, command: vc.Command, phrase: str) -> None:
         window = self.window
         if command.kind == vc.SONG:
-            self._resolve_pending()                           # vorheriges Lied: stehen gelassen = richtig
+            retries = self._retries_of_previous()
             self._voice_loading = True
             try:
                 window.search_input.setText(command.text)
@@ -94,7 +94,8 @@ class VoiceController(QObject):
                 self._voice_loading = False
             song = window.current_song_summary
             if song is not None:
-                self._pending = (phrase, command.text, str(song.nummer), time.time())
+                self._pending = {"phrase": phrase, "text": command.text, "number": str(song.nummer),
+                                 "when": time.time(), "retries": retries}
                 self._accept_timer.start(ACCEPT_AFTER_S * 1000)
         elif command.kind == vc.SHOW:
             if window.current_song_full:
@@ -114,14 +115,16 @@ class VoiceController(QObject):
         """Vom Hauptfenster bei jedem geladenen Lied. Per Hand gewählt kurz nach einem Sprachbefehl = Korrektur."""
         if self._voice_loading or self._pending is None:
             return
-        phrase, text, number, when = self._pending
-        if str(song.nummer) == number:
+        pending = self._pending
+        if str(song.nummer) == pending["number"]:
             return                                            # dasselbe Lied noch einmal geladen (z. B. von der Suchzeile)
         self._pending = None
         self._accept_timer.stop()
-        if time.time() - when <= CORRECTION_WITHIN_S:
-            self.learning.rejected(phrase, text, str(song.nummer))
-            log.info("Sprachsteuerung: Korrektur gelernt: „%s“ → %s", phrase, song.nummer)
+        if time.time() - pending["when"] <= CORRECTION_WITHIN_S:
+            self.learning.rejected(pending["phrase"], pending["text"], str(song.nummer))
+            for phrase, text, _number in pending["retries"]:          # auch die früheren Versuche meinten dieses Lied
+                self.learning.rejected(phrase, text, str(song.nummer))
+            log.info("Sprachsteuerung: Korrektur gelernt: „%s“ → %s", pending["phrase"], song.nummer)
 
     def on_presented(self) -> None:
         """Vom Hauptfenster, wenn ein Lied auf den Beamer kommt: das gewählte Lied war richtig."""
@@ -130,13 +133,33 @@ class VoiceController(QObject):
     def _accept_pending(self) -> None:
         self._resolve_pending()
 
+    def _retries_of_previous(self) -> list:
+        """Neuer Sprachbefehl kurz nach dem letzten, ohne dass das Lied gezeigt wurde = Wiederholung, der erste war falsch
+        verstanden. Der alte Satz wird erst zugeordnet, wenn das neue Lied übernommen wird."""
+        pending = self._pending
+        if pending is None:
+            return []
+        self._pending = None
+        self._accept_timer.stop()
+        if time.time() - pending["when"] <= CORRECTION_WITHIN_S:
+            return pending["retries"] + [(pending["phrase"], pending["text"], pending["number"])]
+        current = self.window.current_song_summary                    # lange stehen gelassen: war richtig
+        if current is not None and str(current.nummer) == pending["number"]:
+            self.learning.accepted(pending["phrase"], pending["text"])
+        return []
+
     def _resolve_pending(self) -> None:
-        if self._pending is None:
+        """Das gewählte Lied wurde übernommen (Beamer oder 30 s unverändert): war richtig."""
+        pending = self._pending
+        if pending is None:
             return
-        phrase, text, number, _when = self._pending
         self._pending = None
         self._accept_timer.stop()
         current = self.window.current_song_summary
-        if current is not None and str(current.nummer) == number:
-            self.learning.accepted(phrase, text)
-            log.info("Sprachsteuerung: bestätigt: „%s“ → %s", phrase, text)
+        if current is None or str(current.nummer) != pending["number"]:
+            return
+        self.learning.accepted(pending["phrase"], pending["text"])
+        for phrase, text, number in pending["retries"]:               # frühere Versuche meinten dieses Lied
+            if number != pending["number"]:
+                self.learning.rejected(phrase, text, pending["number"])
+        log.info("Sprachsteuerung: bestätigt: „%s“ → %s", pending["phrase"], pending["text"])

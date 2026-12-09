@@ -59,6 +59,8 @@ def keyword() -> str:
 def _is_noise_label(text: str) -> bool:
     """Whisper „hört“ in Geräuschen Beschriftungen wie [Musik], *Klingeln*, (Gespräch) – das ist keine Sprache."""
     text = text.strip()
+    if not any(ch.isalnum() for ch in text):                  # nur „...“ und Ähnliches
+        return True
     return bool(text) and text[0] in "[(*♪" and text[-1] in "])*♪"
 
 
@@ -277,8 +279,18 @@ class VoiceListener(QObject):
             raise RuntimeError("Der Download des Sprachmodells war unvollständig.")
         os.replace(tmp, path)
 
+    @staticmethod
+    def _prompt() -> str:
+        """Beispielsätze als Hinweis für die Erkennung (Stichwörter und Zahlen); Auslassungen werden durch eine Zahl ersetzt."""
+        samples = []
+        for word, _prefix in keywords():
+            for dots in ("...", "…"):
+                word = word.replace(dots, "102")
+            samples.append(word if any(ch.isdigit() for ch in word) else f"{word} 102")
+        return ". ".join(samples) + "."
+
     def _transcribe(self, segment: array) -> str:
         import numpy as np
         audio = np.frombuffer(segment.tobytes(), dtype=np.int16).astype(np.float32) / 32768.0
-        parts = self._model.transcribe(audio, language="de", initial_prompt=" ".join(f"{word} {prefix} 102." for word, prefix in keywords()))
+        parts = self._model.transcribe(audio, language="de", initial_prompt=self._prompt())
         return " ".join(getattr(p, "text", str(p)).strip() for p in parts).strip()

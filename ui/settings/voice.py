@@ -40,8 +40,9 @@ class VoiceTab:
                                  self._field("Erkennungsmodell", self.voice_model_combo), equal=True),
                 self.voice_reset_btn,
                 title="Sprachsteuerung",
-                info="Stichwörter: je Zeile „Wort1, Wort2 = Präfix“, z. B. „Lied =“ (ohne Präfix) und „Psalm = p“ "
-                     "(„Psalm 23“ sucht p23). Auch Satzmuster: „Lasst uns … singen“ (… = Nummer oder Titel). Befehle (hier mit „Lied“): „Lied 512“ · „Lied p 102“ · „Lied Großer Gott“ · "
+                info="Stichwörter: je Zeile „Wort = Präfix“. Nach dem = steht nur der Buchstabe des Liederbuchs (z. B. s oder p), "
+                     "ohne Buchstabe wird ohne Präfix gesucht. „Psalm = p“: „Psalm 23“ sucht p23. Satzmuster mit … für die "
+                     "Nummer: „Lasst uns … singen =“ oder „Wir singen … aus dem schwarzen = s“ (eine Zeile je Muster). Befehle (hier mit „Lied“): „Lied 512“ · „Lied p 102“ · „Lied Großer Gott“ · "
                      "„Lied zeigen“ · „Lied schließen“ · „Lied weiter / zurück“ (Galerie). "
                      "Das Programm lernt mit: Wird das gewählte Lied übernommen (Beamer) oder bleibt es stehen, merkt es sich den "
                      "Satz; wählst du stattdessen ein anderes, gehört der Satz künftig dazu. "

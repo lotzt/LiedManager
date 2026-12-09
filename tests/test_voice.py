@@ -133,3 +133,16 @@ def test_lernen(tmp):
     assert learning.lookup("lied 513") is None                   # andere Nummer: nichts Gelerntes
     learning.reset()
     assert VoiceLearning(path).lookup("lied 512") is None
+
+
+def test_falsche_eingaben_und_buchmuster():
+    # Nach dem „=“ steht kein Präfix, sondern weitere Wörter: gelten als zusätzliche Stichwörter ohne Präfix
+    keys = vc.parse_keywords("Lied = Lasst uns singen, wir singen")
+    assert [k for k, _ in keys] == ["Lied", "lasst uns singen", "wir singen"] and all(p == "" for _, p in keys)
+    assert vc.parse("Lied 1", keys).text == "1"
+    # Liederbuch am Ende: „Wir singen 30 aus dem schwarzen“ = s30
+    keys = vc.parse_keywords("Lied =\nWir singen ... aus dem schwarzen = s\nWir singen ... =")
+    assert vc.parse("wir singen 30 aus dem schwarzen", keys).text == "s30"
+    assert vc.parse("Wir singen 4 aus dem Schwarz.", keys).text == "s4"
+    assert vc.parse("Wir singen 7 aus den schwarzen", keys).text == "s7"     # „den“ statt „dem“
+    assert vc.parse("wir singen 102", keys).text == "102"

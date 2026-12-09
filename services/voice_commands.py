@@ -144,7 +144,10 @@ def _match_pattern(words: list, pattern: str):
     head_words, tail_words = _clean_words(head), _clean_words(tail)
 
     def same(heard: str, wanted: str) -> bool:
-        return heard == wanted or difflib.SequenceMatcher(None, heard, wanted).ratio() >= 0.8
+        if heard == wanted:
+            return True
+        ratio = difflib.SequenceMatcher(None, heard, wanted).ratio()
+        return ratio >= (0.66 if len(wanted) <= 4 else 0.8)         # kurze Wörter („dem“/„den“) dürfen einen Buchstaben abweichen
 
     if len(words) < len(head_words) + len(tail_words) + 1:
         return None
@@ -163,9 +166,15 @@ def parse_keywords(text: str) -> list:
     oder ``Wort =``). Liefert ``[(wort, präfix), …]``; z. B. „Psalm = p“ → Psalm 23 sucht p23."""
     result = []
     for line in (text or "").replace(";", "\n").splitlines():
-        words, _, prefix = line.partition("=")
-        prefix = re.sub(r"[^a-zäöü]", "", prefix.strip().lower())
-        for word in words.split(","):
+        words, _, rest = line.partition("=")
+        rest = rest.strip().lower()
+        prefix = ""
+        extra = []
+        if re.fullmatch(r"[a-zäöü]{1,3}", rest):
+            prefix = rest                                    # gültiges Präfix: ein bis drei Buchstaben
+        elif rest:
+            extra = rest.split(",")                          # nach „=“ stehen weitere Wörter statt eines Präfix
+        for word in words.split(",") + extra:
             word = word.strip()
             if word and all(word.lower() != known.lower() for known, _ in result):
                 result.append((word, prefix))
