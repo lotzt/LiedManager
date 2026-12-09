@@ -1,6 +1,6 @@
 """Sprachsteuerung: hört über das Mikrofon mit, erkennt Sprache offline (Whisper) und meldet den erkannten Satz.
 
-Nichts verlässt den Computer. Das Sprachmodell (~140 MB) wird beim ersten Einschalten einmalig geladen und im
+Nichts verlässt den Computer. Das Sprachmodell (140–570 MB, je nach Wahl) wird beim ersten Einschalten einmalig geladen und im
 Programmordner gespeichert. Erkannt wird nur, wenn gesprochen wird (Lautstärke-Schwelle); der Satz wird danach in
 ``voice_commands`` auf Stichwort und Befehl geprüft."""
 import logging
@@ -24,9 +24,15 @@ KEY_ENABLED = "voice_enabled"
 KEY_KEYWORD = "voice_keyword"
 KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr empfindlich)
 DEFAULT_KEYWORD = "Computer"
-MODEL_NAME = "ggml-base.bin"
-MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + MODEL_NAME
-MODEL_MIN_BYTES = 100_000_000
+KEY_MODEL = "voice_model"
+_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
+# Schlüssel -> (Dateiname, Mindestgröße zur Prüfung des Downloads, Anzeigename). „turbo“ versteht Deutsch deutlich besser.
+MODELS = {
+    "turbo": ("ggml-large-v3-turbo-q5_0.bin", 500_000_000, "Beste Erkennung (ca. 570 MB)"),
+    "small": ("ggml-small.bin", 400_000_000, "Gut (ca. 470 MB)"),
+    "base": ("ggml-base.bin", 100_000_000, "Einfach, am schnellsten (ca. 140 MB)"),
+}
+DEFAULT_MODEL = "turbo"
 THRESHOLDS = {1: 0.05, 2: 0.035, 3: 0.022, 4: 0.015, 5: 0.01}
 
 
@@ -40,10 +46,15 @@ def _is_noise_label(text: str) -> bool:
     return bool(text) and text[0] in "[(*♪" and text[-1] in "])*♪"
 
 
-def model_path() -> str:
+def model_key() -> str:
+    key = str(app_settings().value(KEY_MODEL, DEFAULT_MODEL, type=str))
+    return key if key in MODELS else DEFAULT_MODEL
+
+
+def model_path(key: str = "") -> str:
     folder = user_data_dir() / "models"
     folder.mkdir(parents=True, exist_ok=True)
-    return str(folder / MODEL_NAME)
+    return str(folder / MODELS[key or model_key()][0])
 
 
 _engine_error = ""
@@ -81,6 +92,7 @@ class VoiceListener(QObject):
         self._jobs: queue.Queue = queue.Queue(maxsize=4)
         self._worker = None
         self._model = None
+        self._model_loaded_key = ""
         self._stop_worker = False
         self.active = False
 
@@ -205,6 +217,9 @@ class VoiceListener(QObject):
             if not self.active:
                 continue
             try:
+                if self._model_loaded_key != model_key():        # in den Einstellungen anderes Modell gewählt
+                    self._load_model()
+                    self.status.emit("Hört zu …")
                 text = self._transcribe(segment)
             except Exception:
                 log.warning("Sprachsteuerung: Erkennung fehlgeschlagen", exc_info=True)
@@ -213,18 +228,21 @@ class VoiceListener(QObject):
                 self.heard.emit(text)
 
     def _load_model(self) -> None:
-        if self._model is not None:
+        key = model_key()
+        if self._model is not None and self._model_loaded_key == key:
             return
-        path = model_path()
-        if not os.path.isfile(path) or os.path.getsize(path) < MODEL_MIN_BYTES:
-            self._download(path)
+        self._model = None
+        path = model_path(key)
+        if not os.path.isfile(path) or os.path.getsize(path) < MODELS[key][1]:
+            self._download(path, key)
         from pywhispercpp.model import Model
         self.status.emit("Lädt Sprachmodell …")
         self._model = Model(path, n_threads=4, print_progress=False, print_realtime=False)
+        self._model_loaded_key = key
 
-    def _download(self, path: str) -> None:
+    def _download(self, path: str, key: str) -> None:
         tmp = path + ".part"
-        with urllib.request.urlopen(MODEL_URL, timeout=30) as response, open(tmp, "wb") as out:
+        with urllib.request.urlopen(_BASE_URL + MODELS[key][0], timeout=30) as response, open(tmp, "wb") as out:
             total = int(response.headers.get("Content-Length") or 0)
             done = 0
             last = -1
@@ -238,7 +256,7 @@ class VoiceListener(QObject):
                 if percent != last and percent % 5 == 0:
                     last = percent
                     self.status.emit(f"Lädt Sprachmodell … {percent} %")
-        if os.path.getsize(tmp) < MODEL_MIN_BYTES:
+        if os.path.getsize(tmp) < MODELS[key][1]:
             os.remove(tmp)
             raise RuntimeError("Der Download des Sprachmodells war unvollständig.")
         os.replace(tmp, path)
