@@ -34,6 +34,12 @@ def keyword() -> str:
     return str(app_settings().value(KEY_KEYWORD, DEFAULT_KEYWORD, type=str)).strip() or DEFAULT_KEYWORD
 
 
+def _is_noise_label(text: str) -> bool:
+    """Whisper „hört“ in Geräuschen Beschriftungen wie [Musik], *Klingeln*, (Gespräch) – das ist keine Sprache."""
+    text = text.strip()
+    return bool(text) and text[0] in "[(*♪" and text[-1] in "])*♪"
+
+
 def model_path() -> str:
     folder = user_data_dir() / "models"
     folder.mkdir(parents=True, exist_ok=True)
@@ -203,7 +209,7 @@ class VoiceListener(QObject):
             except Exception:
                 log.warning("Sprachsteuerung: Erkennung fehlgeschlagen", exc_info=True)
                 continue
-            if text:
+            if text and not _is_noise_label(text):
                 self.heard.emit(text)
 
     def _load_model(self) -> None:

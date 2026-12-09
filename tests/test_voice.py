@@ -55,3 +55,22 @@ def test_sprachabschnitte():
     assert len(out) == 1 and len(out[0]) >= 5 * 1600
     assert not [x for chunk in [quiet] * 20 for x in seg.feed(chunk)]   # Stille ergibt nichts
     assert len(resample(array("h", [1] * 48000), 48000)) == 16000
+
+
+def test_geraeuschbeschriftungen_und_lauter_raum():
+    import types, sys
+    sys.modules.setdefault("PyQt6", types.ModuleType("PyQt6"))
+    from services.voice import _is_noise_label
+    assert _is_noise_label("[Musik]") and _is_noise_label("*Klingeln*") and _is_noise_label("(Lebhafte Musik)")
+    assert not _is_noise_label("Computer, Lied 512")
+    # Dauerhaft lauter Raum (Pegel 0,05 über der Schwelle): wird nicht als Sprache gewertet, Sprache darüber schon
+    hum = array("h", [1700, -1700] * 800)
+    speech = array("h", [9000, -9000] * 800)
+    seg = SpeechSegmenter(threshold=0.02)
+    out = []
+    for chunk in [hum] * 40:
+        out += seg.feed(chunk)
+    assert out == []
+    for chunk in [speech] * 6 + [hum] * 15:
+        out += seg.feed(chunk)
+    assert len(out) == 1
