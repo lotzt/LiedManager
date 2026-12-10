@@ -8,7 +8,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH)  # noqa: F821  (von PyInstaller bereitgestellt)
 BUILD = ROOT / "build"
@@ -22,7 +22,6 @@ datas = [
     (str(ROOT / "ui" / "assets"), "ui/assets"),
 ]
 hiddenimports = []
-binaries = []
 
 # optionale Pakete nur einpacken, wenn im Build-Python vorhanden
 if importlib.util.find_spec("certifi"):
@@ -35,10 +34,6 @@ if importlib.util.find_spec("keyring"):
 if importlib.util.find_spec("playwright"):          # „Bei CCLI melden“: nur dabei, wenn im Build-Python installiert
     datas += collect_data_files("playwright")        # enthält den Playwright-Treiber; genutzt wird der installierte Chrome/Edge
     hiddenimports += collect_submodules("playwright")
-if importlib.util.find_spec("pywhispercpp"):         # Sprachsteuerung: Erkennungs-Bibliothek samt nativer Dateien
-    datas += collect_data_files("pywhispercpp")
-    hiddenimports += collect_submodules("pywhispercpp")
-    binaries += collect_dynamic_libs("pywhispercpp")
 for module in ("PyATEMMax", "ATEM"):
     if importlib.util.find_spec(module):
         hiddenimports += collect_submodules(module)
@@ -56,7 +51,6 @@ if sys.platform.startswith("win") and (BUILD / "version_info.txt").exists():
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
-    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=["bootstrap",  # Paket-Nachinstallation läuft nur im Quellcode (main.py importiert sie nur dort)

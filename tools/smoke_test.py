@@ -1590,7 +1590,7 @@ def main() -> int:
     dialog = _SettingsDialog(window)
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
-    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Mischpult", "Remote", "Sprache"], tab_names
+    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Mischpult", "Remote"], tab_names
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)

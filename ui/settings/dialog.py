@@ -27,14 +27,13 @@ from ui.settings.general import GeneralTab
 from ui.settings.mixer import MixerTab
 from ui.settings.remote import RemoteTab
 from ui.settings.songs import SongsTab
-from ui.settings.voice import VoiceTab
 from ui.sync_ui import KEY_SYNC_AUTO, KEY_SYNC_URL
 from ui.updater_ui import KEY_CHECK_ON_START
 from ui.web_remote_ui import KEY_DEVICE_NAME, KEY_SITE_ENABLED, KEY_SITE_TOKEN, KEY_SITE_URL
 from version import __version__
 
 
-class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, CameraTab, MixerTab, RemoteTab, VoiceTab):
+class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, CameraTab, MixerTab, RemoteTab):
     """Einstellungsdialog: Allgemein, Pausentimer, Lieder, Audio, Kamera, Mischpult, Remote."""
 
     atem_test_done = pyqtSignal(bool, str)
@@ -86,7 +85,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         data = self.create_data_tab()
         songlog = self.create_songlog_cards()
         remote = self.create_remote_tab()
-        voice_tab = self.create_voice_tab()
         update_items = self.create_update_tab()
         program = self._card(self.autostart_checkbox, *update_items, title="Programm")
         recordings = self._card(audio["path"], *upload_items, title="Aufnahmen",
@@ -101,7 +99,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
             ("Kamera", self._page(*cameras)),
             ("Mischpult", self._page(mixer["atem"], mixer["xair"])),   # Video- und Tonmischer an einer Stelle
             ("Remote", self._page(remote["remote"])),
-            ("Sprache", self._page(voice_tab["voice"])),
         )
         for index, (label, page) in enumerate(entries):
             btn = QPushButton(label)
@@ -210,7 +207,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         self.fullscreen_checkbox.setChecked(s.value(KEY_FULLSCREEN_MODE, True, type=bool))
         self._select_data(self.season_combo, s.value(KEY_PRESENTATION_SEASON, "frühling", type=str))
         self.pause_settings.load()
-        self.load_voice_settings()
         self.songlog_checkbox.setChecked(s.value(songlog.KEY_ENABLED, True, type=bool))
         self.autostart_checkbox.setChecked(autostart.is_enabled())      # Zustand direkt beim System nachsehen
         self.no_report_input.setText(songlog.format_windows(songlog.no_report_windows()))
@@ -280,7 +276,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         s.setValue(KEY_FULLSCREEN_MODE, self.fullscreen_checkbox.isChecked())
         s.setValue(KEY_PRESENTATION_SEASON, self.season_combo.currentData())
         self.pause_settings.save()
-        self.save_voice_settings()
         s.setValue(songlog.KEY_ENABLED, self.songlog_checkbox.isChecked())
         try:
             windows = songlog.parse_windows(self.no_report_input.text())

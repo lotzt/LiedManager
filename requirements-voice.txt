@@ -1,3 +1,0 @@
-# Offline-Spracherkennung (Whisper) für die Sprachsteuerung. Nur für gebaute Versionen nötig; ohne dieses Paket bleibt
-# die Sprachsteuerung im Programm abgeschaltet, alles andere funktioniert.
-pywhispercpp==1.5.1
