@@ -1,7 +1,7 @@
 """Installiert fehlende Pakete beim Start automatisch (nur Standardbibliothek – läuft vor allen anderen Importen).
 
 Pflicht:   PyQt6
-Optional:  python-pptx (Ansagen in die Pausenfolie), PyATEMMax (ATEM-Mischer), certifi (Update-Suche)
+Optional:  python-pptx (Ansagen in die Pausenfolie), PyATEMMax (ATEM-Mischer), certifi (Update-Suche), pywhispercpp (Sprachsteuerung)
 
 Abschalten mit der Umgebungsvariable LIEDMANAGER_NO_AUTOINSTALL=1.
 """
@@ -21,6 +21,7 @@ PACKAGES = [
     (("pptx",), "python-pptx", False),
     (("ATEM", "PyATEMMax"), "PyATEMMax", False),
     (("certifi",), "certifi", False),   # sichere Verbindung zu GitHub (Update-Suche)
+    (("pywhispercpp",), "pywhispercpp==1.5.1", False),   # Sprachsteuerung (Offline-Spracherkennung)
 ]
 
 RETRY_AFTER_SECONDS = 24 * 3600  # fehlgeschlagene optionale Pakete höchstens einmal pro Tag erneut versuchen

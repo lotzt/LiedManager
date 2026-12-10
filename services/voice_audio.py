@@ -34,7 +34,7 @@ class SpeechSegmenter:
     """``feed(samples)`` liefert fertige Sprachabschnitte (``array('h')``, 16 kHz) zurück."""
 
     def __init__(self, threshold: float = 0.02, rate: int = TARGET_RATE, silence_s: float = 0.7,
-                 min_s: float = 0.4, max_s: float = 12.0, pre_s: float = 0.3):
+                 min_s: float = 0.5, max_s: float = 12.0, pre_s: float = 0.3):
         self.threshold = threshold
         self.rate = rate
         self.silence_samples = int(silence_s * rate)
@@ -45,6 +45,7 @@ class SpeechSegmenter:
         self._speech = array("h")
         self._quiet = 0
         self._active = False
+        self._noise = None                             # laufender Grundpegel des Raums (leise Abschnitte)
 
     def reset(self) -> None:
         self._pre = array("h")
@@ -54,7 +55,12 @@ class SpeechSegmenter:
 
     def feed(self, samples: array) -> list:
         done = []
-        loud = rms(samples) >= self.threshold
+        level = rms(samples)
+        loud = level >= max(self.threshold, (self._noise or 0.0) * 2.5)    # laute Räume: Schwelle wandert mit dem Grundpegel
+        if self._noise is None:
+            self._noise, loud = level, False                       # erster Pegel = Grundpegel des Raums
+        elif not loud:
+            self._noise = self._noise * 0.95 + level * 0.05
         if not self._active:
             if loud:
                 self._active = True

@@ -38,6 +38,27 @@ _PREV_WORDS = {"zurück", "zurueck", "vorherige", "vorheriges", "vorheriger", "r
 class Command:
     kind: str
     text: str = ""
+    prefix: str = ""         # Standard-Präfix des Stichworts (gilt, wenn weder Buchstabe noch Liederbuch genannt wurde)
+
+
+# Liederbücher, die man hinter der Nummer nennt („30 aus dem schwarzen“): Wortanfang → Präfix („“ = ohne Präfix)
+BOOKS = (
+    (("rot", "blau"), ""),
+    (("schwarz", "jugendlieder"), "s"),
+    (("grün", "gruen"), "g"),
+    (("pink", "rosa"), "m"),
+)
+
+
+def book_prefix(words: str):
+    """Präfix zu einem Liederbuch-Satz („aus dem roten“ → ``""``, „aus dem schwarzen“ → ``"s"``), sonst ``None``.
+    Das erste erkannte Buchwort zählt („schwarzen feiert jesus“ → s, „pinken feiert jesus“ → m)."""
+    for word in _clean_words(words):
+        for stems, prefix in BOOKS:
+            for stem in stems:
+                if word.startswith(stem) or (len(word) >= 5 and difflib.SequenceMatcher(None, word[:len(stem) + 2], stem).ratio() >= 0.8):
+                    return prefix
+    return None
 
 
 def _clean_words(text: str) -> list:
@@ -129,9 +150,70 @@ def _strip_keyword(words: list, keyword: str):
     return None
 
 
-def parse(text: str, keyword: str = "Computer"):
-    """Befehl aus einem erkannten Satz. ``None``, wenn das Stichwort fehlt oder nichts Verständliches folgt."""
-    words = _strip_keyword(_clean_words(text), keyword)
+def normalize_phrase(text: str) -> str:
+    """Satz in einheitlicher Form (Kleinbuchstaben, ohne Satzzeichen) – Schlüssel für das Gelernte."""
+    return " ".join(_clean_words(text))
+
+
+_FILLER = {"das", "die", "den", "dem", "gemeinsam", "bitte", "mal", "nun", "jetzt", "noch", "unser", "unsere", "unter"}
+
+
+def _match_pattern(words: list, pattern: str):
+    """Stichwort mit Auslassung („lasst uns … singen“): Anfang und Ende müssen passen, dazwischen steht das Lied.
+    Liefert die Wörter dazwischen oder ``None``."""
+    head, _, tail = re.sub(r"\.{3}|…", "…", pattern).partition("…")
+    head_words, tail_words = _clean_words(head), _clean_words(tail)
+
+    def same(heard: str, wanted: str) -> bool:
+        if heard == wanted:
+            return True
+        ratio = difflib.SequenceMatcher(None, heard, wanted).ratio()
+        return ratio >= (0.66 if len(wanted) <= 4 else 0.8)         # kurze Wörter („dem“/„den“) dürfen einen Buchstaben abweichen
+
+    if len(words) < len(head_words) + len(tail_words) + 1:
+        return None
+    if not all(same(w, k) for w, k in zip(words, head_words)):
+        return None
+    if tail_words and not all(same(w, k) for w, k in zip(words[len(words) - len(tail_words):], tail_words)):
+        return None
+    middle = words[len(head_words):len(words) - len(tail_words)]
+    while len(middle) > 1 and middle[0] in _FILLER:
+        middle = middle[1:]
+    return middle or None
+
+
+def parse_keywords(text: str) -> list:
+    """Stichwörter aus dem Einstellungstext. Eine Zeile je Gruppe: ``Wort1, Wort2 = Präfix`` (ohne Präfix: nur ``Wort``
+    oder ``Wort =``). Liefert ``[(wort, präfix), …]``; z. B. „Psalm = p“ → Psalm 23 sucht p23."""
+    result = []
+    for line in (text or "").replace(";", "\n").splitlines():
+        words, _, rest = line.partition("=")
+        rest = rest.strip().lower()
+        prefix = ""
+        extra = []
+        if re.fullmatch(r"[a-zäöü]{1,3}", rest):
+            prefix = rest                                    # gültiges Präfix: ein bis drei Buchstaben
+        elif rest:
+            extra = rest.split(",")                          # nach „=“ stehen weitere Wörter statt eines Präfix
+        for word in words.split(",") + extra:
+            word = word.strip()
+            if word and all(word.lower() != known.lower() for known, _ in result):
+                result.append((word, prefix))
+    return result
+
+
+def parse(text: str, keyword="Lied"):
+    """Befehl aus einem erkannten Satz. ``keyword``: ein Wort oder eine Liste ``[(wort, präfix), …]``.
+    ``None``, wenn kein Stichwort am Anfang steht oder nichts Verständliches folgt."""
+    keywords = [(keyword, "")] if isinstance(keyword, str) else list(keyword)
+    cleaned = _clean_words(text)
+    words, prefix = None, ""
+    for word, word_prefix in sorted(keywords, key=lambda item: -len(item[0])):    # längere Stichwörter zuerst
+        pattern = "…" in word or "..." in word
+        words = _match_pattern(cleaned, word) if pattern else _strip_keyword(cleaned, word)
+        if words is not None:
+            prefix = word_prefix
+            break
     if not words:
         return None
     head = words[0]
@@ -157,11 +239,13 @@ def parse(text: str, keyword: str = "Computer"):
     if words[0] in _LETTER_WORDS and len(words) > 1:
         number = parse_number(words[1:])
         if number is not None:
-            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}")
+            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}")       # ausdrücklich genannter Buchstabe gilt
     match = re.match(r"^([a-z])(\d+)$", words[0])                 # „p102“
     if match:
         return Command(SONG, f"{match.group(1)}{int(match.group(2))}")
     number = parse_number(words)
     if number is not None and number[1] == len(words):
-        return Command(SONG, str(number[0]))
+        return Command(SONG, f"{prefix}{number[0]}")
+    if number is not None and words[number[1]] in {"aus", "im", "in", "vom", "von"}:
+        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}", prefix)    # „30 aus dem schwarzen“ (Liederbuch)
     return Command(SONG, " ".join(words))                         # Titel oder Textstelle
