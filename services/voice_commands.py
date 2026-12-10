@@ -38,6 +38,27 @@ _PREV_WORDS = {"zurück", "zurueck", "vorherige", "vorheriges", "vorheriger", "r
 class Command:
     kind: str
     text: str = ""
+    prefix: str = ""         # Standard-Präfix des Stichworts (gilt, wenn weder Buchstabe noch Liederbuch genannt wurde)
+
+
+# Liederbücher, die man hinter der Nummer nennt („30 aus dem schwarzen“): Wortanfang → Präfix („“ = ohne Präfix)
+BOOKS = (
+    (("rot", "blau"), ""),
+    (("schwarz", "jugendlieder"), "s"),
+    (("grün", "gruen"), "g"),
+    (("pink", "rosa"), "m"),
+)
+
+
+def book_prefix(words: str):
+    """Präfix zu einem Liederbuch-Satz („aus dem roten“ → ``""``, „aus dem schwarzen“ → ``"s"``), sonst ``None``.
+    Das erste erkannte Buchwort zählt („schwarzen feiert jesus“ → s, „pinken feiert jesus“ → m)."""
+    for word in _clean_words(words):
+        for stems, prefix in BOOKS:
+            for stem in stems:
+                if word.startswith(stem) or (len(word) >= 5 and difflib.SequenceMatcher(None, word[:len(stem) + 2], stem).ratio() >= 0.8):
+                    return prefix
+    return None
 
 
 def _clean_words(text: str) -> list:
@@ -225,6 +246,6 @@ def parse(text: str, keyword="Lied"):
     number = parse_number(words)
     if number is not None and number[1] == len(words):
         return Command(SONG, f"{prefix}{number[0]}")
-    if number is not None and not prefix and words[number[1]] in {"aus", "im", "in", "vom", "von"}:
-        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}")    # „30 aus dem schwarzen“ (Liederbuch)
+    if number is not None and words[number[1]] in {"aus", "im", "in", "vom", "von"}:
+        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}", prefix)    # „30 aus dem schwarzen“ (Liederbuch)
     return Command(SONG, " ".join(words))                         # Titel oder Textstelle

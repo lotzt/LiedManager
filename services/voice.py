@@ -22,10 +22,10 @@ log = logging.getLogger(__name__)
 
 KEY_ENABLED = "voice_enabled"
 KEY_KEYWORD = "voice_keyword"            # früher: ein einzelnes Stichwort
-KEY_KEYWORDS = "voice_keywords"          # Zeilen „Wort1, Wort2 = Präfix“
+KEY_KEYWORDS = "voice_keywords_v2"       # Zeilen „Wort1, Wort2 = Präfix“
 KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr empfindlich)
 DEFAULT_KEYWORD = "Lied"
-DEFAULT_KEYWORDS = "Lied =\nLasst uns ... singen =\nWir singen ... ="
+DEFAULT_KEYWORDS = "Lied = p\nLasst uns ... singen = p\nWir singen ... = p"
 KEY_MODEL = "voice_model"
 _BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 # Schlüssel -> (Dateiname, Mindestgröße zur Prüfung des Downloads, Anzeigename). „turbo“ versteht Deutsch deutlich besser.

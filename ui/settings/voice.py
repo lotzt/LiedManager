@@ -40,7 +40,7 @@ class VoiceTab:
                                  self._field("Erkennungsmodell", self.voice_model_combo), equal=True),
                 self.voice_reset_btn,
                 title="Sprachsteuerung",
-                info="Stichwörter: je Zeile „Wort = Präfix“. Nach dem = steht nur der Buchstabe des Liederbuchs (z. B. s oder p), "
+                info="Stichwörter: je Zeile „Wort = Präfix“. Nach dem = steht nur der Buchstabe (z. B. p), "
                      "ohne Buchstabe wird ohne Präfix gesucht. „Psalm = p“: „Psalm 23“ sucht p23. Satzmuster mit … für die "
                      "Nummer: „Lasst uns … singen =“ oder „Wir singen … aus dem schwarzen = s“ (eine Zeile je Muster). Befehle (hier mit „Lied“): „Lied 512“ · „Lied p 102“ · „Lied Großer Gott“ · "
                      "„Lied zeigen“ · „Lied schließen“ · „Lied weiter / zurück“ (Galerie). "

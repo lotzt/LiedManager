@@ -164,3 +164,17 @@ def test_liederbuch_lernen(tmp):
     assert learning.book_prefix("aus dem schwarz") == "s"        # leicht anders erkannt
     learning.learn_book("aus dem grünen", "")
     assert learning.book_prefix("aus dem grünen") == ""          # Buch ohne Präfix
+
+
+def test_feste_liederbuecher():
+    keys = vc.parse_keywords("Lied = p\nLasst uns ... singen = p")
+    assert vc.parse("Lied 12", keys).text == "p12"                # ohne Buch: Präfix p
+    command = vc.parse("Lied 30 aus dem roten", keys)
+    assert command.text == "30 aus dem roten" and command.prefix == "p"
+    assert vc.book_prefix("aus dem roten") == "" and vc.book_prefix("aus dem blauen liederbuch") == ""
+    assert vc.book_prefix("aus dem schwarzen") == "s" and vc.book_prefix("aus dem jugendliederbuch") == "s"
+    assert vc.book_prefix("aus dem schwarzen feiert jesus") == "s"
+    assert vc.book_prefix("aus dem grünen") == "g"
+    assert vc.book_prefix("aus dem pinken feiert jesus") == "m"
+    assert vc.book_prefix("feiert jesus") is None                  # allein nicht eindeutig (schwarz oder pink)
+    assert vc.book_prefix("aus dem gelben") is None

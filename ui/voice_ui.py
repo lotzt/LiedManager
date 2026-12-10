@@ -84,7 +84,7 @@ class VoiceController(QObject):
         window = self.window
         if command.kind == vc.SONG:
             retries = self._retries_of_previous()
-            text, book, choices = self._resolve_book(command.text)
+            text, book, choices = self._resolve_book(command.text, command.prefix)
             self._voice_loading = True
             try:
                 if choices:                                                  # Liederbuch unbekannt: zur Auswahl anzeigen
@@ -100,7 +100,7 @@ class VoiceController(QObject):
             song = window.current_song_summary
             number = "" if choices else (str(song.nummer) if song is not None else None)
             if number is not None:
-                self._pending = {"phrase": phrase, "text": command.text, "number": number, "when": time.time(),
+                self._pending = {"phrase": phrase, "text": command.text if choices else text, "number": number, "when": time.time(),
                                  "retries": retries, "book": book}
                 self._accept_timer.start(ACCEPT_AFTER_S * 1000)
         elif command.kind == vc.SHOW:
@@ -116,14 +116,16 @@ class VoiceController(QObject):
             if gallery is not None and gallery.isVisible():
                 gallery.step(1 if command.kind == vc.NEXT else -1)
 
-    def _resolve_book(self, text: str):
+    def _resolve_book(self, text: str, default_prefix: str = ""):
         """„30 aus dem schwarzen“: Wörter hinter der Nummer sind das Liederbuch. Gelerntes Präfix → ``(suchtext, buch, None)``;
         unbekanntes Buch → alle Lieder mit dieser Nummer zur Auswahl ``(text, buch, lieder)``; sonst unverändert."""
         match = re.match(r"^(\d+)\s+(\D.*)$", text)
         if not match:
             return text, "", None
         number, book = int(match.group(1)), match.group(2).strip()
-        prefix = self.learning.book_prefix(book)
+        prefix = self.learning.book_prefix(book)                 # Gelerntes zuerst, dann die festen Liederbücher
+        if prefix is None:
+            prefix = vc.book_prefix(book)
         if prefix is not None:
             return f"{prefix}{number}", book, None
         found, seen = [], set()
@@ -137,7 +139,9 @@ class VoiceController(QObject):
                         found.append(song)
         if len(found) == 1:
             return f"{self._prefix_of(found[0])}{number}", book, None
-        return text, book, (found or None)
+        if not found:                                            # kein Lied mit dieser Nummer: Standard-Präfix des Stichworts
+            return f"{default_prefix}{number}", book, None
+        return text, book, found
 
     @staticmethod
     def _prefix_of(song) -> str:
