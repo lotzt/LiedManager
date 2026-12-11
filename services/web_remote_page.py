@@ -70,20 +70,21 @@ HTML = """<!doctype html>
                title="Suche nach Liednummer (z. B. 12 oder p012), Titel oder Textstelle">
       </div>
       <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong">__ICON_BELL__</button>
-      <button id="moreBtn" class="round" title="Mehr: Datenbank-Abgleich, Version, Abmelden" aria-label="Mehr">__ICON_GEAR__</button>
+      <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück">__ICON_PREV__</button>
     </div>
     <nav id="tabs" class="tabs" aria-label="Bereiche">
-      <button class="tab on" data-tab="song" title="Lied, Audio, Aufnahme und Pausentimer">Lied</button>
-      <button class="tab" data-tab="camera" title="Live-Kameras und ATEM">__ICON_CAMERA__<span>Kamera</span></button>
+      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio">Lied</button>
       <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen">__ICON_IMAGES__<span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
-      <button id="escBtn" class="tab esc" title="Wie Esc im Programm: schließt zuerst Beamer-Bild, dann Kamera-Vollbild, sonst Audio und Suche">Esc</button>
+      <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult">__ICON_CAMERA__<span>Kamera</span></button>
+      <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden">__ICON_GEAR__<span>Mehr</span></button>
     </nav>
+    <div class="status">
+      <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
+      <span id="conn" class="chip" title="Verbindung zum Programm">verbunden</span>
+      <span id="beamerChip" class="chip" title="Was gerade auf dem Beamer zu sehen ist">Beamer: leer</span>
+      <span id="recChip" class="chip recchip" title="Aufnahme läuft – steuern auf der Seite „Lied“" hidden></span>
+    </div>
   </header>
-  <div class="status">
-    <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
-    <span id="conn" class="chip" title="Verbindung zum Programm">verbunden</span>
-    <span id="beamerChip" class="chip" title="Was gerade auf dem Beamer zu sehen ist">Beamer: leer</span>
-  </div>
   <p id="offlineNote" class="offlinenote" hidden>Programm aus – <b>vorgemerkte Lieder, Ansagen und Bilder</b> werden
     gespeichert und beim nächsten Start übernommen. Lieder suchen geht auch: antippen merkt sie vor. Alles andere geht
     erst, wenn das Programm läuft.</p>
@@ -95,10 +96,12 @@ HTML = """<!doctype html>
       <div id="songHead" hidden>
         <button id="songTitle" class="songtitle" type="button" title="Klicken: Liednummer ins Suchfeld übernehmen"></button>
         <div class="beamerrow">
-          <button id="showBtn" class="pill grow" title="Zeigt das Lied auf dem Beamer">Auf dem Beamer zeigen</button>
-          <button id="closeBeamerBtn" class="round" title="Schließt alles, was auf dem Beamer zu sehen ist" aria-label="Beamer schließen">__ICON_CLOSE__</button>
+          <button id="showBtn" class="pill big grow" title="Zeigt das Lied auf dem Beamer">Auf dem Beamer zeigen</button>
+          <button id="closeBeamerBtn" class="round big" title="Schließt alles, was auf dem Beamer zu sehen ist" aria-label="Beamer schließen">__ICON_CLOSE__</button>
         </div>
       </div>
+
+      <div id="planTiles" class="tiles" hidden></div>
 
       <div id="audio" hidden>
         <div id="audioSelect" class="selectrow">
@@ -116,7 +119,16 @@ HTML = """<!doctype html>
         </div>
       </div>
 
-      <div id="recPanel" class="panel">
+      <div id="songImgs" class="card" hidden>
+        <div class="caption">Liedbilder – antippen zum Vergrößern</div>
+        <div id="songThumbs" class="thumbs songthumbs"></div>
+      </div>
+
+    </div>
+
+    <div class="card">
+      <div class="caption">Aufnahme</div>
+<div id="recPanel" class="panel">
         <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
         <div class="grow recmid">
           <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
@@ -126,23 +138,7 @@ HTML = """<!doctype html>
         <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled>__ICON_CHECK__</button>
       </div>
     </div>
-
-    <section id="planPanel" class="pause closed">
-      <div class="pauseHead">
-        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
-        <span id="planCount" class="chip" hidden></span>
-        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen">__ICON_DOWN__</button>
-      </div>
-      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
-                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
-                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
-      <ul id="planSuggest" class="list suggest" hidden></ul>
-      <ol id="planList" class="planlist" hidden></ol>
-      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
-        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
-        zeigt alle Nummern damit zur Auswahl.</p>
-    </section>
-
+    <div class="card nopad">
     <section id="pausePanel" class="pause">
       <div class="pauseHead">
         <button id="pauseTitle" class="ptitle" type="button" title="Klicken: Ansagen ein- oder ausklappen">Pausentimer</button>
@@ -154,6 +150,7 @@ HTML = """<!doctype html>
                 title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
       <p id="pauseOffline" class="muted" hidden></p>
     </section>
+    </div>
   </section>
 
   <section id="tab-camera" class="tabpage" hidden>
@@ -207,6 +204,23 @@ HTML = """<!doctype html>
   </section>
 
   <section id="tab-more" class="tabpage" hidden>
+    <div class="card nopad">
+    <section id="planPanel" class="pause closed">
+      <div class="pauseHead">
+        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
+        <span id="planCount" class="chip" hidden></span>
+        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen">__ICON_DOWN__</button>
+      </div>
+      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
+                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
+                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
+      <ul id="planSuggest" class="list suggest" hidden></ul>
+      <ol id="planList" class="planlist" hidden></ol>
+      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
+        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
+        zeigt alle Nummern damit zur Auswahl.</p>
+    </section>
+    </div>
     <div id="reportsCard" class="card" hidden>
       <div class="caption">Gemeldete Probleme</div>
       <div id="reportsList"></div>
@@ -225,6 +239,7 @@ HTML = """<!doctype html>
   </section>
 </div>
 
+<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><button id="viewerClose" class="round" aria-label="Schließen">__ICON_CLOSE__</button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="/app.js"></script>
 </body>
@@ -305,6 +320,17 @@ button:disabled { color: var(--muted); border-color: var(--border) !important; c
   justify-content: center; gap: 8px; flex: none;
 }
 .pill.grow { flex: 1 1 0; }
+.pill.big, .round.big { height: 56px; }
+.pill.big {
+  border-radius: 28px; font-size: 17px; font-weight: 600; color: var(--bg); border-color: var(--accent-light);
+  background: linear-gradient(180deg, var(--accent-light), var(--accent));
+}
+.pill.big:hover { color: var(--bg); border-color: var(--accent-glow); background: linear-gradient(180deg, var(--accent-glow), var(--accent-light)); }
+.pill.big:active { color: var(--bg); background: var(--accent); }
+.round.big { width: 56px; border-radius: 28px; }
+.card.nopad { padding: 0 16px; }
+.card .pause { border-top: 0; margin-top: 0; }
+.card .panel { margin: 0; }
 .pill:hover { border-color: var(--accent); color: var(--text); background: var(--panel-hover); }
 .pill:active { border-color: var(--accent-light); background: var(--pressed); }
 .pill.on { border-color: var(--accent); color: var(--text); background: var(--accent-tint); }
@@ -334,26 +360,30 @@ button:disabled { color: var(--muted); border-color: var(--border) !important; c
 .filebtn { cursor: pointer; }
 
 /* Kopf: Suche, Reiter */
-.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0 0 10px; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0 0 12px; margin-bottom: 4px; }
 .searchrow { display: flex; gap: 12px; align-items: center; }
 .field { position: relative; flex: 1 1 0; min-width: 0; }
 .field-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 17px; pointer-events: none; display: flex; }
 .tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
-  flex: 0 0 auto; position: relative; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px;
+  flex: 1 1 0; justify-content: center; position: relative; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px;
   color: var(--pill-text); background: var(--panel); border: 1px solid var(--accent-border); border-radius: 18px;
   font-size: 13px; font-weight: 500;
 }
 .tab svg { width: 16px; height: 16px; color: var(--accent-light); }
 .tab:hover { border-color: var(--accent); color: var(--text); background: var(--panel-hover); }
 .tab.on { color: var(--text); border-color: var(--accent); background: var(--accent-tint); }
-.tab.esc { margin-left: auto; padding: 0 14px; }
 .badge {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #1A1210;
   font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
-.status { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+.status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 0; }    /* klebt mit dem Kopf oben */
+.recchip { color: var(--rec-time); border-color: var(--rec); display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.recchip::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--rec); }
+.recchip.run::before { animation: pulse 1.6s ease-in-out infinite; }
+.recchip.paused { color: var(--text-2); border-color: var(--accent-border); }
+.recchip.paused::before { background: var(--accent); }
 .chip {
   font-size: var(--fs-small); color: var(--text-2); border: 1px solid var(--border); border-radius: 14px;
   padding: 3px 10px; background: var(--surface);
@@ -363,7 +393,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #endTime,
+body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
 body.offline #pauseBtn, body.offline #tab-camera, body.offline #tab-images .card:first-child,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
@@ -371,10 +401,12 @@ body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none
 /* Lied */
 .stack > * + * { margin-top: 12px; }
 .songtitle {
-  display: block; width: 100%; text-align: left; padding: 0; margin: 0 0 12px; border: 0; background: none; color: var(--text);
-  font-family: var(--serif); font-weight: 700; font-size: 17px; line-height: 24px; height: 24px;
+  display: block; width: 100%; text-align: left; padding: 0; margin: 0 0 14px; border: 0; background: none; color: var(--text);
+  font-family: var(--serif); font-weight: 700; font-size: 19px; line-height: 34px; height: 34px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.songtitle .no { color: var(--accent-light); font-size: 28px; margin-right: 12px; font-variant-numeric: tabular-nums; }
+.list button .no { display: inline-block; min-width: 4.2em; margin-right: 8px; color: var(--accent-light); font-weight: 600; font-variant-numeric: tabular-nums; }
 .songtitle:hover { color: var(--accent-glow); }
 .beamerrow, .selectrow { display: flex; gap: 12px; align-items: center; }
 .noaudio { flex: 1; text-align: center; color: var(--muted); font-size: var(--fs); min-height: var(--btn); line-height: var(--btn); }
@@ -474,6 +506,11 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .cam { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 8px 0; }
 .cam + .cam { border-top: 1px solid var(--border); }
 .cam .name { font-weight: 500; }
+.viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10,8,7,.97); display: flex; align-items: center; justify-content: center; }
+.viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+.thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
+.songthumbs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .toast {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   max-width: min(92vw, 520px); background: var(--surface); color: var(--text); border: 1px solid var(--accent-border);
@@ -487,7 +524,21 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 #player { margin-top: 12px; }
 .chev svg { transition: transform .15s; }
 .chev.open svg { transform: rotate(180deg); }
-.searching #pausePanel { display: none; }
+.searching #planTiles { display: none; }
+/* nächste vorgemerkte Lieder als Kacheln */
+.tiles { display: grid; gap: 8px; }
+.tiles .caption { margin: 0; }
+.tile {
+  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; text-align: left; width: 100%;
+  color: var(--text); background: var(--panel); border: 1px solid var(--accent-border); border-radius: var(--panel-radius);
+}
+.tile:hover { border-color: var(--accent); background: var(--panel-hover); }
+.tile:active { border-color: var(--accent-light); background: var(--pressed); }
+.tile.on { border-color: var(--accent); background: var(--accent-tint); }
+.tile .no { flex: none; min-width: 3.4em; font-family: var(--serif); font-weight: 700; font-size: 20px; color: var(--accent-light); font-variant-numeric: tabular-nums; }
+.tile .ti { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.missing .ti { color: var(--rec); }
+body.offline #planTiles { opacity: .4; pointer-events: none; }
 """
 
 JS = r"""(function () {
@@ -502,6 +553,8 @@ JS = r"""(function () {
   var state = null;
   var thumbKeys = '';
   var thumbUrls = [];
+  var songImgKey = '';
+  var songImgUrls = [];
   var searchTimer = null;
   var searchSeq = 0;
   var pollTimer = null;
@@ -708,7 +761,7 @@ JS = r"""(function () {
     box.hidden = !(items && items.length);
     (items || []).forEach(function (it) {
       var tile = el('div', 'thumb');
-      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart';
+      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
       var img = el('img');
       img.alt = it.name;
       tile.appendChild(img);
@@ -758,8 +811,13 @@ JS = r"""(function () {
     var song = s.song;
     $('songHead').hidden = !song;
     $('audio').hidden = !song;
-    if (!song) { return; }
-    $('songTitle').textContent = song.titel ? song.nummer + ' – ' + song.titel : String(song.nummer);
+    if (!song) { renderSongImages(0, ''); return; }
+    renderSongImages(song.images || 0, String(song.nummer));
+    var head = $('songTitle');
+    head.textContent = '';
+    head.appendChild(el('span', 'no', String(song.nummer)));
+    if (song.titel) { head.appendChild(document.createTextNode(song.titel)); }
+    markTiles(song.nummer);
     var any = false;
     [0, 1].forEach(function (i) {
       var btn = $('a' + (i + 1));
@@ -777,6 +835,34 @@ JS = r"""(function () {
       if (!seeking) { setSeek(Math.round(s.audio.progress * 1000) / 10); }
     }
   }
+  function renderSongImages(count, number) {
+    var key = number + '/' + count;
+    $('songImgs').hidden = !count;
+    if (key === songImgKey) { return; }
+    songImgKey = key;
+    songImgUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    songImgUrls = [];
+    var box = $('songThumbs');
+    box.textContent = '';
+    for (var i = 0; i < count; i++) {
+      (function (n) {
+        var tile = el('button', 'thumb');
+        tile.type = 'button';
+        tile.title = 'Bild ' + (n + 1) + ' vergrößern';
+        var img = el('img');
+        img.alt = 'Liedbild ' + (n + 1);
+        tile.appendChild(img);
+        tile.appendChild(el('span', 'no', String(n + 1)));
+        box.appendChild(tile);
+        request('GET', '/api/thumb/' + (1000 + n)).then(function (blob) {
+          if (key !== songImgKey) { return; }
+          var url = URL.createObjectURL(blob);
+          songImgUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      })(i);
+    }
+  }
   function setSeek(percent) {
     $('seek').value = String(percent);
     $('seek').style.setProperty('--p', percent + '%');
@@ -791,6 +877,10 @@ JS = r"""(function () {
     $('saveBtn').disabled = rec.state === 'idle';
     $('recTime').textContent = mmss(rec.seconds);
     $('recTime').classList.toggle('run', running);
+    var chip = $('recChip');
+    chip.hidden = rec.state === 'idle';
+    chip.className = 'chip recchip' + (running ? ' run' : ' paused');
+    chip.textContent = (running ? 'Aufnahme ' : 'Pause ') + mmss(rec.seconds);
   }
 
   function renderImages(s) {
@@ -1050,6 +1140,42 @@ JS = r"""(function () {
     $('planCount').hidden = songs.length === 0;
     loadPlanTitles(songs);
   }
+  /* Die nächsten drei vorgemerkten Lieder als große Kacheln: Antippen wählt das Lied im Programm */
+  var TILES = 3;
+  function renderTiles(songs, titles) {
+    var box = $('planTiles');
+    box.textContent = '';
+    box.hidden = songs.length === 0;
+    if (!songs.length) { return; }
+    box.appendChild(el('div', 'caption', 'Als Nächstes'));
+    songs.slice(0, TILES).forEach(function (number, i) {
+      var hit = titles ? titles[i] : null;
+      var tile = el('button', 'tile' + (titles && !hit ? ' missing' : ''));
+      tile.type = 'button';
+      tile.dataset.number = String(hit ? hit.nummer : number);
+      tile.dataset.query = String(number);
+      tile.appendChild(el('span', 'no', hit ? String(hit.nummer) : String(number)));
+      tile.appendChild(el('span', 'ti', hit ? hit.titel : (titles ? 'nicht gefunden' : '')));
+      box.appendChild(tile);
+    });
+    if (songs.length > TILES) { box.appendChild(el('p', 'muted', '+ ' + (songs.length - TILES) + ' weitere unter „Mehr“')); }
+    markTiles(state && state.song ? state.song.nummer : '');
+  }
+  function markTiles(number) {
+    Array.prototype.forEach.call(document.querySelectorAll('#planTiles .tile'), function (t) {
+      t.classList.toggle('on', number !== '' && t.dataset.number === String(number));
+    });
+  }
+  on('planTiles', 'click', function (e) {
+    var tile = e.target.closest('.tile');
+    if (!tile || tile.classList.contains('missing')) { return; }
+    request('POST', '/api/search', { text: tile.dataset.query }).then(function (data) {
+      var song = data.songs && data.songs[0];
+      if (!song) { toast('Lied nicht gefunden', true); return; }
+      return act('select', { rowid: Number(song.rowid) });
+    }).catch(function (err) { if (err && err.message !== 'Bitte anmelden.') { toast(err.message, true); } });
+  });
+
   /* Titel zu den vorgemerkten Nummern (aus der Liederliste auf dem Server) */
   var planTitlesSig = null, planTitlesSeq = 0;
   function loadPlanTitles(songs) {
@@ -1057,10 +1183,12 @@ JS = r"""(function () {
     if (sig === planTitlesSig) { return; }
     planTitlesSig = sig;
     var box = $('planList');
+    renderTiles(songs, null);
     if (!songs.length) { box.hidden = true; box.textContent = ''; return; }
     var seq = ++planTitlesSeq;
     request('POST', '/api/plan_titles', { songs: songs }).then(function (r) {
       if (seq !== planTitlesSeq) { return; }
+      renderTiles(songs, r.index ? r.titles : null);
       box.textContent = '';
       if (!r.index) { box.hidden = true; return; }      // noch keine Liederliste auf dem Server: nur die Nummern
       songs.forEach(function (number, i) {
@@ -1109,7 +1237,9 @@ JS = r"""(function () {
       box.dataset.end = String(line.end);
       (data.songs || []).forEach(function (song) {
         var item = el('li');
-        var btn = el('button', '', 'Nr. ' + song.nummer + (song.titel ? ' – ' + song.titel : ''));
+        var btn = el('button');
+        btn.appendChild(el('span', 'no', String(song.nummer)));
+        btn.appendChild(document.createTextNode(song.titel || ''));
         btn.type = 'button';
         btn.dataset.nummer = String(song.nummer);
         item.appendChild(btn);
@@ -1200,7 +1330,9 @@ JS = r"""(function () {
       }
       data.songs.forEach(function (song) {
         var item = el('li');
-        var btn = el('button', '', 'Nr. ' + song.nummer + (song.titel ? ' – ' + song.titel : ''));
+        var btn = el('button');
+        btn.appendChild(el('span', 'no', String(song.nummer)));
+        btn.appendChild(document.createTextNode(song.titel || ''));
         btn.type = 'button';
         btn.dataset.rowid = String(song.rowid);
         btn.dataset.nummer = String(song.nummer);
@@ -1228,13 +1360,12 @@ JS = r"""(function () {
   function showTab(name) {
     Array.prototype.forEach.call(document.querySelectorAll('.tab[data-tab]'), function (t) { t.classList.toggle('on', t.dataset.tab === name); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabpage'), function (p) { p.hidden = p.id !== 'tab-' + name; });
-    $('moreBtn').classList.toggle('on', name === 'more');
+    if (name === 'more' || name === 'song') { layoutLines(); }
   }
   on('tabs', 'click', function (e) {
     var btn = e.target.closest('.tab[data-tab]');
     if (btn) { showTab(btn.dataset.tab); }
   });
-  on('moreBtn', 'click', function () { showTab($('tab-more').hidden ? 'more' : 'song'); });
   on('songTitle', 'click', function () {
     if (!state || !state.song) { return; }
     $('q').value = String(state.song.nummer);
@@ -1300,9 +1431,26 @@ JS = r"""(function () {
         .catch(function (err) { toast(err.message, true); });
     }
   });
+  /* Bild groß auf dem Handy ansehen (vorgemerkte Bilder, solange das Programm aus ist) */
+  function openViewer(src) {
+    if (!src) { return; }
+    $('viewer').querySelector('img').src = src;
+    $('viewer').hidden = false;
+  }
+  function closeViewer() { $('viewer').hidden = true; $('viewer').querySelector('img').removeAttribute('src'); }
+  on('viewer', 'click', closeViewer);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) { closeViewer(); } });
+  on('songThumbs', 'click', function (e) {
+    var thumb = e.target.closest('.thumb');
+    if (thumb) { openViewer(thumb.querySelector('img').src); }
+  });
   on('queueThumbs', 'click', function (e) {
     var del = e.target.closest('button[data-qdel]');
-    if (!del) { return; }
+    if (!del) {
+      var thumb = e.target.closest('.thumb');
+      if (thumb) { openViewer(thumb.querySelector('img').src); }
+      return;
+    }
     request('POST', '/api/inbox_remove', { id: Number(del.dataset.qdel) }).then(function () { refreshQueue(); })
       .catch(function (err) { toast(err.message, true); });
   });
