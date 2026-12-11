@@ -23,6 +23,12 @@ class VoiceTab:
         self.voice_reset_btn = self._outline_button("Gelerntes zurücksetzen")
         self.voice_reset_btn.setToolTip("Vergisst, welche Sätze zu welchem Lied gehörten")
         self.voice_reset_btn.clicked.connect(self._reset_voice_learning)
+        self.voice_test_btn = self._outline_button("Sprach-Test öffnen")
+        self.voice_test_btn.setToolTip("Zeigt, wie ein Satz verstanden und bewertet wird – ohne etwas zu schalten")
+        self.voice_test_btn.clicked.connect(self._open_voice_test)
+        self.voice_rules_btn = self._outline_button("Liederbücher und Regeln öffnen")
+        self.voice_rules_btn.setToolTip("Datei mit Liederbüchern (z. B. „schwarz“ → s), Vorrang und Punkten; neue Bücher einfach ergänzen")
+        self.voice_rules_btn.clicked.connect(self._open_voice_rules)
         self.voice_sens_combo = QComboBox()
         for level, label in ((1, "Unempfindlich (lauter Raum)"), (2, "Eher unempfindlich"), (3, "Normal"),
                              (4, "Eher empfindlich"), (5, "Sehr empfindlich (leise Stimme)")):
@@ -38,6 +44,7 @@ class VoiceTab:
                 self._field("Stichwörter und Präfix", self.voice_keyword_input),
                 self._two_fields(self._field("Empfindlichkeit", self.voice_sens_combo),
                                  self._field("Erkennungsmodell", self.voice_model_combo), equal=True),
+                self._two_fields(self.voice_test_btn, self.voice_rules_btn, equal=True),
                 self.voice_reset_btn,
                 title="Sprachsteuerung",
                 info="Stichwörter: je Zeile „Wort = Präfix“. Nach dem = steht nur der Buchstabe (z. B. p), "
@@ -50,6 +57,17 @@ class VoiceTab:
                      "geladen (je nach Wahl 140–570 MB). Mikrofon: siehe Reiter „Audio“. Während Aufnahme oder Liedwiedergabe "
                      "pausiert die Sprachsteuerung automatisch."),
         }
+
+    def _open_voice_test(self):
+        control = getattr(self.parent(), "voice", None)
+        if control is not None:
+            control.open_test_window()
+
+    def _open_voice_rules(self):
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        from services import voice_rules
+        QDesktopServices.openUrl(QUrl.fromLocalFile(voice_rules.ensure_file()))
 
     def _reset_voice_learning(self):
         control = getattr(self.parent(), "voice", None)
