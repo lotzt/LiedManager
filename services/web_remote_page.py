@@ -76,13 +76,13 @@ HTML = """<!doctype html>
       <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio">Lied</button>
       <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen">__ICON_IMAGES__<span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
       <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult">__ICON_CAMERA__<span>Kamera</span></button>
-      <button class="tab" data-tab="more" title="Aufnahme, Pausentimer, vorgemerkte Lieder, Abgleich, Abmelden">__ICON_GEAR__<span>Mehr</span></button>
+      <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden">__ICON_GEAR__<span>Mehr</span></button>
     </nav>
     <div class="status">
       <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
       <span id="conn" class="chip" title="Verbindung zum Programm">verbunden</span>
       <span id="beamerChip" class="chip" title="Was gerade auf dem Beamer zu sehen ist">Beamer: leer</span>
-      <span id="recChip" class="chip recchip" title="Aufnahme läuft – steuern unter „Mehr“" hidden></span>
+      <span id="recChip" class="chip recchip" title="Aufnahme läuft – steuern auf der Seite „Lied“" hidden></span>
     </div>
   </header>
   <p id="offlineNote" class="offlinenote" hidden>Programm aus – <b>vorgemerkte Lieder, Ansagen und Bilder</b> werden
@@ -119,8 +119,38 @@ HTML = """<!doctype html>
         </div>
       </div>
 
+      <div id="songImgs" class="card" hidden>
+        <div class="caption">Liedbilder – antippen zum Vergrößern</div>
+        <div id="songThumbs" class="thumbs songthumbs"></div>
+      </div>
+
     </div>
 
+    <div class="card">
+      <div class="caption">Aufnahme</div>
+<div id="recPanel" class="panel">
+        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
+        <div class="grow recmid">
+          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
+                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
+          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
+        </div>
+        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled>__ICON_CHECK__</button>
+      </div>
+    </div>
+    <div class="card nopad">
+    <section id="pausePanel" class="pause">
+      <div class="pauseHead">
+        <button id="pauseTitle" class="ptitle" type="button" title="Klicken: Ansagen ein- oder ausklappen">Pausentimer</button>
+        <input id="endTime" class="timeedit" type="time" aria-label="Endzeit der Pause" title="Endzeit der Pause (Uhrzeit ändern)">
+        <button id="pauseBtn" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play">__ICON_PLAY__</span><span class="i-pause">__ICON_STOP__</span></button>
+        <button id="pauseChevron" class="chev" type="button" title="Ansagen ein- oder ausklappen" aria-label="Ansagen ein- oder ausklappen">__ICON_DOWN__</button>
+      </div>
+      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen" aria-label="Ansagen"
+                title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
+      <p id="pauseOffline" class="muted" hidden></p>
+    </section>
+    </div>
   </section>
 
   <section id="tab-camera" class="tabpage" hidden>
@@ -174,18 +204,6 @@ HTML = """<!doctype html>
   </section>
 
   <section id="tab-more" class="tabpage" hidden>
-    <div class="card">
-      <div class="caption">Aufnahme</div>
-<div id="recPanel" class="panel">
-        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
-        <div class="grow recmid">
-          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
-                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
-          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
-        </div>
-        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled>__ICON_CHECK__</button>
-      </div>
-    </div>
     <div class="card nopad">
     <section id="planPanel" class="pause closed">
       <div class="pauseHead">
@@ -201,19 +219,6 @@ HTML = """<!doctype html>
       <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
         erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
         zeigt alle Nummern damit zur Auswahl.</p>
-    </section>
-    </div>
-    <div class="card nopad">
-    <section id="pausePanel" class="pause">
-      <div class="pauseHead">
-        <button id="pauseTitle" class="ptitle" type="button" title="Klicken: Ansagen ein- oder ausklappen">Pausentimer</button>
-        <input id="endTime" class="timeedit" type="time" aria-label="Endzeit der Pause" title="Endzeit der Pause (Uhrzeit ändern)">
-        <button id="pauseBtn" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play">__ICON_PLAY__</span><span class="i-pause">__ICON_STOP__</span></button>
-        <button id="pauseChevron" class="chev" type="button" title="Ansagen ein- oder ausklappen" aria-label="Ansagen ein- oder ausklappen">__ICON_DOWN__</button>
-      </div>
-      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen" aria-label="Ansagen"
-                title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
-      <p id="pauseOffline" class="muted" hidden></p>
     </section>
     </div>
     <div id="reportsCard" class="card" hidden>
@@ -504,7 +509,8 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10,8,7,.97); display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
-.thumbs.queued .thumb img { cursor: zoom-in; }
+.thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
+.songthumbs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .toast {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   max-width: min(92vw, 520px); background: var(--surface); color: var(--text); border: 1px solid var(--accent-border);
@@ -547,6 +553,8 @@ JS = r"""(function () {
   var state = null;
   var thumbKeys = '';
   var thumbUrls = [];
+  var songImgKey = '';
+  var songImgUrls = [];
   var searchTimer = null;
   var searchSeq = 0;
   var pollTimer = null;
@@ -803,7 +811,8 @@ JS = r"""(function () {
     var song = s.song;
     $('songHead').hidden = !song;
     $('audio').hidden = !song;
-    if (!song) { return; }
+    if (!song) { renderSongImages(0, ''); return; }
+    renderSongImages(song.images || 0, String(song.nummer));
     var head = $('songTitle');
     head.textContent = '';
     head.appendChild(el('span', 'no', String(song.nummer)));
@@ -824,6 +833,34 @@ JS = r"""(function () {
       $('playBtn').classList.toggle('playing', s.audio.playing);
       $('trackName').textContent = s.audio.track || '';
       if (!seeking) { setSeek(Math.round(s.audio.progress * 1000) / 10); }
+    }
+  }
+  function renderSongImages(count, number) {
+    var key = number + '/' + count;
+    $('songImgs').hidden = !count;
+    if (key === songImgKey) { return; }
+    songImgKey = key;
+    songImgUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    songImgUrls = [];
+    var box = $('songThumbs');
+    box.textContent = '';
+    for (var i = 0; i < count; i++) {
+      (function (n) {
+        var tile = el('button', 'thumb');
+        tile.type = 'button';
+        tile.title = 'Bild ' + (n + 1) + ' vergrößern';
+        var img = el('img');
+        img.alt = 'Liedbild ' + (n + 1);
+        tile.appendChild(img);
+        tile.appendChild(el('span', 'no', String(n + 1)));
+        box.appendChild(tile);
+        request('GET', '/api/thumb/' + (1000 + n)).then(function (blob) {
+          if (key !== songImgKey) { return; }
+          var url = URL.createObjectURL(blob);
+          songImgUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      })(i);
     }
   }
   function setSeek(percent) {
@@ -1323,7 +1360,7 @@ JS = r"""(function () {
   function showTab(name) {
     Array.prototype.forEach.call(document.querySelectorAll('.tab[data-tab]'), function (t) { t.classList.toggle('on', t.dataset.tab === name); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabpage'), function (p) { p.hidden = p.id !== 'tab-' + name; });
-    if (name === 'more') { layoutLines(); }
+    if (name === 'more' || name === 'song') { layoutLines(); }
   }
   on('tabs', 'click', function (e) {
     var btn = e.target.closest('.tab[data-tab]');
@@ -1403,6 +1440,10 @@ JS = r"""(function () {
   function closeViewer() { $('viewer').hidden = true; $('viewer').querySelector('img').removeAttribute('src'); }
   on('viewer', 'click', closeViewer);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) { closeViewer(); } });
+  on('songThumbs', 'click', function (e) {
+    var thumb = e.target.closest('.thumb');
+    if (thumb) { openViewer(thumb.querySelector('img').src); }
+  });
   on('queueThumbs', 'click', function (e) {
     var del = e.target.closest('button[data-qdel]');
     if (!del) {

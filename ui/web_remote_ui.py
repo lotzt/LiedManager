@@ -44,6 +44,8 @@ START_RETRY_DELAYS_MS = (1500, 4000, 10000, 30000)
 GUI_TIMEOUT = 8.0             # so lange wartet eine Anfrage aus dem Browser auf das Programm
 MAX_RESULTS = 60
 THUMB_SIZE = QSize(320, 200)
+SONG_IMAGE_BASE = 1000        # /api/thumb/1000 … 1003 = Liedbilder (bild1–bild4) des gewählten Liedes
+SONG_IMAGE_MAX = 1400         # längste Seite in Pixeln
 UPLOAD_KEEP_SECONDS = 7 * 24 * 3600
 
 
@@ -213,7 +215,36 @@ class RemoteController(QObject):
         """(Prüfsumme, Zeilen) für die Liedsuche auf der Website, solange das Programm aus ist."""
         return self._on_gui(self.window.db.search_index)
 
+    def _song_image(self, number: int):
+        """Liedbild ``number`` (0–3) des gewählten Liedes als JPEG für die Website, sonst ``None``."""
+        full = self.window.current_song_full
+        column = 7 + number
+        if full is None or not 0 <= number < 4 or column >= len(full) or not full[column]:
+            return None
+        key = (full[0], number)
+        cached = self._thumbs.get(key)
+        if cached:
+            return cached[1]
+        from ui.presentation_window import decode_image
+        image = decode_image(full[column], f"{full[1]}/bild{number + 1}")
+        if image.isNull():
+            return None
+        size = image.size()
+        if max(size.width(), size.height()) > SONG_IMAGE_MAX:
+            image = image.scaled(SONG_IMAGE_MAX, SONG_IMAGE_MAX, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        image.save(buffer, "JPEG", 85)
+        data = bytes(buffer.data())
+        if len(self._thumbs) > 300:
+            self._thumbs.clear()
+        self._thumbs[key] = (0, data)
+        return data
+
     def thumbnail(self, index: int):
+        if index >= SONG_IMAGE_BASE:                       # 1000–1003: Bilder des gewählten Liedes
+            return self._song_image(index - SONG_IMAGE_BASE)
         paths = self._image_paths
         if not 0 <= index < len(paths):
             return None
@@ -297,7 +328,9 @@ class RemoteController(QObject):
         if w.current_song_summary is not None:
             summary = w.current_song_summary
             titel = summary.titel if summary.titel and summary.titel != "None" else ""
-            song = {"nummer": summary.nummer, "titel": titel,
+            full = w.current_song_full
+            images = sum(1 for column in range(7, 11) if full is not None and column < len(full) and full[column])
+            song = {"nummer": summary.nummer, "titel": titel, "images": images,
                     "audio": [{"available": w._audio_blob(i) is not None, "name": w.AUDIO_NAMES[i]} for i in (0, 1)]}
 
         active = w.audio_stack.currentIndex() == w.AUDIO_PLAYER
