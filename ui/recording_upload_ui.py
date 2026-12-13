@@ -4,8 +4,10 @@ import logging
 import os
 import re
 import threading
+import time
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
+from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 from services import recording_upload as upload
 from services import site_access, wordpress_upload
@@ -59,6 +61,9 @@ class RecordingUploader(QObject):
         self.status = STATUS_OFF if not self.enabled() else "Bereit"
         self._thread = None
         self._stop = threading.Event()
+        self._current = ""                                 # Datei, die gerade hochgeladen wird
+        self._done = self._total = 0
+        self._first = 0.0                                   # Zeitpunkt der ersten Fortschrittsmeldung
         window.recorder.saved.connect(self._on_saved)
         QTimer.singleShot(8000, self.start)               # beim Programmstart: Liegengebliebenes nachholen
 
@@ -101,6 +106,22 @@ class RecordingUploader(QObject):
     def shutdown(self) -> None:
         self._stop.set()
 
+    def busy(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def progress_info(self):
+        """``(Dateiname, Prozent 0–100 oder None, Restsekunden oder None, weitere Dateien)`` für die Anzeige beim Schließen."""
+        percent = int(100 * self._done / self._total) if self._total else None
+        elapsed = time.monotonic() - self._first if self._first else 0.0
+        return self._current, percent, upload.eta_seconds(self._done, self._total, elapsed), max(0, len(upload.pending()) - 1)
+
+    def wait_on_close(self, parent=None) -> None:
+        """Läuft noch ein Upload, zeigt es Fortschritt und Restzeit; man kann warten oder sofort beenden
+        (der Rest wird dann beim nächsten Programmstart nachgeholt)."""
+        if not self.busy():
+            return
+        UploadWaitDialog(self, parent).exec()
+
     # ------------------------------------------------------------------
     def _work(self) -> None:
         settings = app_settings()
@@ -119,7 +140,12 @@ class RecordingUploader(QObject):
                 upload.remove_pending(path)
                 continue
 
+            self._current, self._done, self._total, self._first = name, 0, 0, 0.0
+
             def progress(done, total, name=name):
+                if not self._first and done > 0:
+                    self._first = time.monotonic()
+                self._done, self._total = done, total
                 self._set_status(f"Lade „{name}“ hoch … {int(100 * done / max(1, total))} %")
 
             try:
@@ -140,3 +166,53 @@ class RecordingUploader(QObject):
                 return
             upload.remove_pending(path)
             self._set_status(f"„{name}“ ist {target}.")
+
+
+class UploadWaitDialog(QDialog):
+    """„Aufnahme wird noch hochgeladen … noch etwa 35 Sekunden“ – schließt sich selbst, sobald alles hochgeladen ist."""
+
+    def __init__(self, uploader: RecordingUploader, parent=None):
+        super().__init__(parent)
+        self.uploader = uploader
+        self.setWindowTitle("Aufnahme wird hochgeladen")
+        self.setModal(True)
+        self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+        self.title = QLabel()
+        self.title.setWordWrap(True)
+        layout.addWidget(self.title)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        layout.addWidget(self.bar)
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        layout.addWidget(self.info)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        quit_btn = QPushButton("Jetzt beenden (später fortsetzen)")
+        quit_btn.clicked.connect(self.accept)
+        row.addWidget(quit_btn)
+        layout.addLayout(row)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._refresh)
+        self._timer.start(500)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if not self.uploader.busy():
+            self.accept()
+            return
+        name, percent, eta, more = self.uploader.progress_info()
+        self.title.setText(f"„{name}“ wird noch hochgeladen. Bitte warten, damit nichts verloren geht." if name
+                           else "Die Aufnahme wird für den Upload vorbereitet …")
+        self.bar.setVisible(percent is not None)
+        if percent is not None:
+            self.bar.setValue(percent)
+        if eta is not None:
+            text = f"Noch etwa {upload.format_seconds(eta)}."
+        else:
+            text = "Restzeit wird berechnet …" if percent is not None else "Die Aufnahme wird erst in MP3 umgewandelt, das dauert einen Moment."
+        if more:
+            text += f" Danach noch {more} weitere Aufnahme" + ("" if more == 1 else "n") + "."
+        self.info.setText(text)

@@ -18,7 +18,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, QSize, Qt, QTime, QTimer, 
 from PyQt6.QtGui import QImageReader
 
 from paths import user_data_dir
-from services import atem, site_access, songplan, xair
+from services import atem, media_kinds, site_access, songplan, xair
 from services.recorder import IDLE
 from services.remote_common import RemoteError
 from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdialog)
@@ -27,6 +27,7 @@ from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdi
 from services.settings import app_settings
 from services.settings_keys import KEY_ATEM_ENABLED
 from services.web_remote_page import REQUIRED_VALUES
+from ui.images_panel import media_thumb_image
 from ui import theme
 from ui.side_panel import TAB_IMAGES
 from version import __version__
@@ -256,6 +257,15 @@ class RemoteController(QObject):
         cached = self._thumbs.get(path)
         if cached and cached[0] == stamp:
             return cached[1]
+        kind = media_kinds.kind_of(path)
+        if kind:                                            # Video/Musik: Platzhalter mit Symbol und Dateiname
+            image = media_thumb_image(kind, os.path.basename(path), THUMB_SIZE.width(), THUMB_SIZE.height())
+            buffer = QBuffer()
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            image.save(buffer, "JPEG", 82)
+            data = bytes(buffer.data())
+            self._thumbs[path] = (stamp, data)
+            return data
         reader = QImageReader(path)
         reader.setAutoTransform(True)
         size = reader.size()
@@ -356,8 +366,8 @@ class RemoteController(QObject):
                       "lines": panel.all_lines(), "seconds_left": w.pausentimer.seconds_left(),
                       "max_lines": panel.max_lines(), "max_total": panel.total_limit(), "max_chars": panel.max_chars(), "fit": panel.remote_fit()},
             "plan": {"songs": songplan.get()},
-            "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10]}
-                                 for p in paths]},
+            "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10],
+                                  "kind": media_kinds.kind_of(p) or "image"} for p in paths]},
             "gallery": ({"index": gallery.current_index, "count": gallery.image_count} if gallery is not None else None),
             "cameras": cameras,
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
@@ -452,6 +462,14 @@ class RemoteController(QObject):
 
     def _act_gallery_close(self, args: dict) -> dict:
         self.window.close_gallery()
+        return {"ok": True}
+
+    def _act_images_move(self, args: dict) -> dict:
+        panel = self.window.images_panel
+        count = panel.count()
+        if not count:
+            raise RemoteError("Es sind keine Bilder abgelegt.", 409)
+        panel.move_row(self._number(args, "index", 0, count - 1), self._number(args, "to", 0, count - 1))
         return {"ok": True}
 
     def _act_images_remove(self, args: dict) -> dict:

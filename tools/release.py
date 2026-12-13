@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "version.py"
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(-beta\.\d+)?$")
 
 
 def git(*args, capture=False):
@@ -26,7 +26,7 @@ def main() -> int:
     dry = "--dry-run" in sys.argv
     if len(args) != 1 or not SEMVER.match(args[0]):
         print(__doc__)
-        print("Fehler: bitte eine Version wie 2.1.0 angeben (GROSS.MITTEL.KLEIN).")
+        print("Fehler: bitte eine Version wie 2.1.0 oder 3.0.0-beta.1 angeben.")
         return 1
     version = args[0]
     tag = f"v{version}"

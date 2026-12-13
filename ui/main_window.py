@@ -201,6 +201,8 @@ class MainWindow(QMainWindow):
 
         # Seitenleiste
         self.images_panel.open_requested.connect(self.open_gallery)
+        self.images_panel.order_changed.connect(
+            lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
         self.images_panel.escape_requested.connect(self.handle_escape)
         self.images_panel.images_changed.connect(
             lambda: self.side_panel.set_images_count(self.images_panel.count()))
@@ -390,10 +392,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_position()
+        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen (startet ggf. den Upload)
+        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
+        self.uploader.wait_on_close(self)  # läuft ein Upload: Fortschritt und Restzeit zeigen, warten oder beenden
         self.hide()                       # sofort weg vom Bildschirm; das Aufräumen (Abgleich, Mischer …) läuft danach
         QApplication.processEvents()
-        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen
-        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
         self.playback.stop()
         self.camera_panel.stop_streams()
         self.pausentimer.shutdown()
@@ -446,6 +449,7 @@ class MainWindow(QMainWindow):
         if self.pausentimer.running:
             self.pausentimer.stop()
         else:
+            self.pausentimer_panel.apply_dates(force=True)         # Vorbeigegangenes Datum raus, heutiges → HEUTE
             self.pausentimer.start(self.pausentimer_panel.lines(), self.pausentimer_panel.end_time())
             self._apply_announcement_box()       # beim ersten Start wird die Vorlage evtl. erst übernommen
 

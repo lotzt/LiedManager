@@ -48,6 +48,10 @@ class GeneralTab:
     def create_update_tab(self):
         self.update_checkbox = self._checkbox("Beim Start nach Updates suchen")
         self.update_checkbox.setToolTip("Fragt bei GitHub nach neuen Versionen")
+        self.update_channel_combo = self._combo()
+        self.update_channel_combo.addItem("Normale Version", "stable")
+        self.update_channel_combo.addItem("Beta-Version (neue Funktionen, z. B. Sprachsteuerung)", "beta")
+        self.update_channel_combo.setToolTip("Welche Versionen angeboten werden. Beta ist neuer, aber noch weniger erprobt.")
         self.update_check_btn = self._outline_button("Jetzt nach Updates suchen")
         self.update_check_btn.setToolTip("Sofort prüfen")
         self.update_check_btn.clicked.connect(self.update_check_requested)
@@ -63,9 +67,10 @@ class GeneralTab:
         else:
             self.update_check_btn.setEnabled(False)
             self.update_checkbox.setEnabled(False)
+            self.update_channel_combo.setEnabled(False)
             self.set_update_status("In dieser Version nicht eingerichtet (Start aus dem Quellcode).")
 
-        return [self.update_checkbox, update_row]       # steht in der Karte „Programm“ (Reiter Allgemein)
+        return [self.update_checkbox, self.update_channel_combo, update_row]       # steht in der Karte „Programm“ (Reiter Allgemein)
 
     def set_update_status(self, text: str) -> None:
         self.update_status_label.setText(text)

@@ -65,6 +65,12 @@ def test_updater_logic(tmp: Path) -> None:
     assert up.parse_version("v2.10.1") == (2, 10, 1) and up.parse_version("kaputt") is None
     assert up.is_newer("v2.0.10", "2.0.9") and up.is_newer("v3.0.0", "2.9.9")
     assert not up.is_newer("v2.0.0", "2.0.0") and not up.is_newer("v1.9.9", "2.0.0") and not up.is_newer("x", "2.0.0")
+    assert up.is_newer("3.0.0-beta.2", "3.0.0-beta.1") and up.is_newer("3.0.0", "3.0.0-beta.9")
+    assert not up.is_newer("3.0.0-beta.1", "3.0.0") and up.is_newer("3.0.0-beta.1", "2.9.9") and up.is_prerelease("v3.0.0-beta.1")
+    assert up.newest_release([{"tag_name": "v2.2.9"}, {"tag_name": "v3.0.0-beta.1", "prerelease": True}, {"tag_name": "v9.9.9", "draft": True}])["tag_name"] == "v3.0.0-beta.1"
+    from services import recording_upload as ru
+    assert ru.eta_seconds(25, 100, 5.0) == 15 and ru.eta_seconds(0, 100, 5.0) is None and ru.eta_seconds(50, 100, 0.1) is None
+    assert ru.format_seconds(1) == "1 Sekunde" and ru.format_seconds(65) == "1 Minute 5 Sekunden" and ru.format_seconds(120) == "2 Minuten"
     assert up.asset_suffix("win32", "AMD64") == "-Windows-Setup.exe"
     assert up.asset_suffix("darwin", "arm64") == "-macOS-arm64.dmg"
     assert up.asset_suffix("darwin", "x86_64") == "-macOS-x86_64.dmg"
@@ -745,6 +751,10 @@ def test_pausenfolie(tmp, window, app) -> None:
     assert panel.extra_count() == 3 and len(panel.all_lines()) == box.max_lines + 3, "weitere Zeilen müssen vorgemerkt bleiben"
     panel.text_edit.setPlainText("\n".join("x" for _ in range(panel.total_limit() + 5)))
     assert len(panel.all_lines()) <= panel.total_limit(), "zu viele vorgemerkte Zeilen"
+    from datetime import date, timedelta
+    old_day, today = date.today() - timedelta(days=3), date.today()
+    panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
+    assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
@@ -1776,6 +1786,23 @@ def main() -> int:
     window.handle_escape()           # Esc schließt zuerst die Galerie
     settle()
     assert window.gallery_window is None, "Esc hat die Galerie nicht geschlossen"
+
+    # Musik und Video in der Folge: Platzhalter-Vorschau, Reihenfolge ändern, wieder entfernen
+    from PyQt6.QtCore import Qt as QtRole
+    from services import media_kinds
+    assert media_kinds.kind_of("a.MP3") == "audio" and media_kinds.kind_of("b.mov") == "video" and media_kinds.kind_of("c.png") is None
+    assert media_kinds.move([1, 2, 3, 4], 3, 0) == [4, 1, 2, 3] and media_kinds.move([1, 2], 0, 9) == [2, 1]
+    (folder / "lied.mp3").write_bytes(b"ID3")
+    (folder / "film.mp4").write_bytes(b"x")
+    added, failed = panel.add_paths([str(folder / "lied.mp3"), str(folder / "film.mp4")])
+    assert added == 2 and not failed and panel.count() == 5, "Musik/Video wurden nicht aufgenommen"
+    original = [os.path.basename(p) for p in panel.paths()]
+    assert panel.move_row(3, 0) and os.path.basename(panel.paths()[0]) == "lied.mp3", "Reihenfolge ändern klappt nicht"
+    assert panel.list.count() == 5 and panel.list.item(0).data(QtRole.ItemDataRole.UserRole) is not None
+    assert not panel.move_row(0, 0) and not panel.move_row(9, 0)
+    panel.remove_row(0)
+    panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
+    assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
 
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]

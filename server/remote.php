@@ -55,7 +55,8 @@ const REC_MAX_BYTES  = 2147483648; // größte Aufnahme (2 GB)
 const REPORT_KEEP     = 2592000;    // Problemmeldungen werden nach 30 Tagen gelöscht
 const REPORT_MAX      = 200;        // … und es bleiben höchstens so viele
 const SEARCH_MAX     = 60;         // höchstens so viele Treffer (wie im Programm)
-const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
+const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
+    '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
 
 @ini_set('memory_limit', '256M');
 @ini_set('display_errors', '0');
@@ -222,8 +223,8 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
-        <label class="pill filebtn" title="Bilder von diesem Gerät hinzufügen">Bilder hochladen
-          <input id="upload" type="file" accept="image/*" multiple hidden>
+        <label class="pill filebtn" title="Bilder, Musik oder Videos von diesem Gerät hinzufügen (bis 8 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept="image/*,audio/*,video/*" multiple hidden>
         </label>
         <button id="clearBtn" class="pill" title="Alle abgelegten Bilder entfernen">Alle entfernen</button>
       </div>
@@ -541,6 +542,12 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
 .thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
+.thumb .kind { position: absolute; left: 6px; top: 5px; font-size: 11px; color: var(--text); background: rgba(26,24,23,.78); border-radius: 8px; padding: 1px 7px; }
+.thumb .mv { position: absolute; bottom: 4px; width: 30px; height: 26px; padding: 0; font-size: 20px; line-height: 22px; color: var(--text); background: rgba(26,24,23,.82); border: 1px solid var(--border); border-radius: 13px; }
+.thumb .mv.back { right: 38px; }
+.thumb .mv.fwd { right: 6px; }
+.thumb .mv:hover { border-color: var(--accent); }
+.thumb .mediaTxt { display: flex; align-items: center; justify-content: center; height: 100%; padding: 6px; font-size: 12px; text-align: center; word-break: break-all; color: var(--muted); }
 .songthumbs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .toast {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -796,13 +803,15 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
       var img = el('img');
       img.alt = it.name;
-      tile.appendChild(img);
+      var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi)$/i.test(it.name);
+      tile.appendChild(isMedia ? el('div', 'mediaTxt', it.name) : img);
       var del = el('button', 'del', '×');
       del.type = 'button';
       del.title = 'Dieses Bild nicht mehr vormerken';
       del.dataset.qdel = String(it.id);
       tile.appendChild(del);
       box.appendChild(tile);
+      if (isMedia) { return; }
       request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
         var url = URL.createObjectURL(blob);
         queueUrls.push(url);
@@ -918,6 +927,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     chip.textContent = (running ? 'Aufnahme ' : 'Pause ') + mmss(rec.seconds);
   }
 
+  function mvButton(i, dir) {
+    var b = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+    b.type = 'button';
+    b.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+    b.dataset.mv = String(i);
+    b.dataset.dir = String(dir);
+    return b;
+  }
   function renderImages(s) {
     var items = s.images.items;
     var keys = items.map(function (it) { return it.key; }).join(',');
@@ -951,6 +968,11 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         del.title = 'Dieses Bild entfernen';
         del.dataset.del = String(i);
         tile.appendChild(del);
+        if (it.kind && it.kind !== 'image') {
+          tile.appendChild(el('span', 'kind', it.kind === 'video' ? 'Video' : 'Musik'));
+        }
+        if (i > 0) { tile.appendChild(mvButton(i, -1)); }
+        if (i < items.length - 1) { tile.appendChild(mvButton(i, 1)); }
         box.appendChild(tile);
         request('GET', '/api/thumb/' + i).then(function (blob) {
           var url = URL.createObjectURL(blob);
@@ -1453,6 +1475,13 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('nextBtn', 'click', function () { actQuiet('gallery_step', { delta: 1 }); });
   on('galleryCloseBtn', 'click', function () { actQuiet('gallery_close'); });
   on('thumbs', 'click', function (e) {
+    var mv = e.target.closest('button[data-mv]');
+    if (mv) {
+      e.stopPropagation();
+      var from = Number(mv.dataset.mv);
+      actQuiet('images_move', { index: from, to: from + Number(mv.dataset.dir) });
+      return;
+    }
     var del = e.target.closest('button[data-del]');
     if (del) {
       e.stopPropagation();
@@ -2545,7 +2574,7 @@ function browser_api(string $api): void {
             }
         }
         if (!$ok || strlen($name) > 80) {
-            fail(415, 'Nur Bilder (PNG, JPG, GIF, BMP, WebP) sind erlaubt.');
+            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
         }
         $data = read_body(MAX_UPLOAD);
         if ($data === '') {

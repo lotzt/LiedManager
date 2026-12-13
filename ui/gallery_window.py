@@ -1,12 +1,19 @@
 """Beamer-Galerie für abgelegte Bilder: Klick = nächstes Bild, Rechtsklick = zurück, Schließen-Button.
 
-Bildwechsel werden kurz überblendet; wer über das letzte Bild hinausblättert, sieht kurz den Hinweis „Ende“."""
+Bildwechsel werden kurz überblendet; wer über das letzte Bild hinausblättert, sieht kurz den Hinweis „Ende“.
+
+Die Folge kann auch Musik und Videos enthalten: Beim Weiterklicken auf Musik bleibt das Bild stehen und die Musik beginnt
+(sie läuft beim Bildwechsel weiter); ein Video füllt beim Weiterklicken den Bildschirm und bleibt nach dem Ende stehen."""
 import time
 from collections import OrderedDict
 
-from PyQt6.QtCore import QAbstractAnimation, Qt, QTimer, QVariantAnimation, pyqtSignal
+from PyQt6.QtCore import QAbstractAnimation, QUrl, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PyQt6.QtMultimediaWidgets import QVideoWidget
 from PyQt6.QtWidgets import QLabel
+
+from services import media_kinds
 
 from ui import theme as t
 from ui import widgets as w
@@ -45,6 +52,9 @@ class GalleryWindow(ImagePresentationWindow):
     def __init__(self, paths, start_index: int = 0, target_screen_index: int = 0, main_window=None):
         super().__init__(None, target_screen_index, main_window)
         self._paths = list(paths)
+        self._kinds = [media_kinds.kind_of(p) for p in self._paths]     # None = Bild, sonst "video" / "audio"
+        self._shown = None               # Nummer des Bildes, das gerade auf dem Beamer steht
+        self._audio = self._audio_out = self._video = self._video_player = self._video_out = None
         self._index = max(0, min(start_index, len(self._paths) - 1))
         self._cache = OrderedDict()      # Pfad -> QImage | None
         self._failed = False
@@ -97,6 +107,76 @@ class GalleryWindow(ImagePresentationWindow):
         self._show_current()
 
     # ------------------------------------------------------------------
+    # Musik und Video
+    # ------------------------------------------------------------------
+    def _image_index_for(self, index: int):
+        """Das Bild, das bei Eintrag ``index`` zu sehen ist: das letzte Bild bis dahin (Musik/Video ändern nichts); sonst ``None``."""
+        for i in range(index, -1, -1):
+            if self._kinds[i] is None:
+                return i
+        return None
+
+    def reorder(self, paths) -> None:
+        """Reihenfolge der Folge wurde geändert (dieselben Dateien): aktueller Eintrag und Bild auf dem Beamer bleiben dieselben."""
+        paths = list(paths)
+        if sorted(paths) != sorted(self._paths) or paths == self._paths:
+            return
+        current = self._paths[self._index]
+        shown = self._paths[self._shown] if self._shown is not None else None
+        self._paths = paths
+        self._kinds = [media_kinds.kind_of(p) for p in paths]
+        self._index = paths.index(current)
+        self._shown = paths.index(shown) if shown is not None else None
+        self._update_controls()
+        self.index_changed.emit(self._index)
+
+    def _stop_audio(self) -> None:
+        if self._audio is not None:
+            self._audio.stop()
+
+    def _start_audio(self, path: str) -> None:
+        if self._audio is None:
+            self._audio = QMediaPlayer(self)
+            self._audio_out = QAudioOutput(self)
+            self._audio.setAudioOutput(self._audio_out)
+        self._audio.stop()
+        self._audio.setSource(QUrl.fromLocalFile(path))
+        self._audio.play()
+
+    def _ensure_video(self) -> None:
+        if self._video is not None:
+            return
+        self._video = QVideoWidget(self)
+        self._video.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)     # Klicks gehören dem Fenster
+        self._video.setStyleSheet("background: black;")
+        self._video.hide()
+        self._video_player = QMediaPlayer(self)
+        self._video_out = QAudioOutput(self)
+        self._video_player.setAudioOutput(self._video_out)
+        self._video_player.setVideoOutput(self._video)
+
+    def _start_video(self, path: str, play: bool) -> None:
+        self._ensure_video()
+        self._stop_audio()                                     # Videoton statt Musik
+        self._video.setGeometry(self.rect())
+        self._video.show()
+        self._video.lower()
+        self._video_player.stop()
+        self._video_player.setSource(QUrl.fromLocalFile(path))
+        if play:
+            self._video_player.play()
+        else:
+            self._video_player.pause()                         # rückwärts geblättert: erstes Bild zeigen, nicht abspielen
+        for widget, _wanted in self._controls():
+            if widget.isVisible():
+                widget.raise_()
+
+    def _stop_video(self) -> None:
+        if self._video is not None and self._video.isVisible():
+            self._video_player.stop()
+            self._video.hide()
+
+    # ------------------------------------------------------------------
     # Bilder
     # ------------------------------------------------------------------
     def _image(self, index: int):
@@ -110,11 +190,28 @@ class GalleryWindow(ImagePresentationWindow):
             self._cache.popitem(last=False)
         return image
 
-    def _show_current(self, animate: bool = False) -> None:
+    def _show_current(self, animate: bool = False, play: bool = True) -> None:
+        """Zeigt den aktuellen Eintrag. ``play``: Musik/Video starten (beim Zurückblättern nicht)."""
+        kind = self._kinds[self._index]
+        if kind == "video":
+            self._update_controls()
+            self.index_changed.emit(self._index)
+            self._start_video(self._paths[self._index], play)
+            return
+        self._stop_video()
+        if kind == "audio" and play:
+            self._start_audio(self._paths[self._index])
+        target = self._image_index_for(self._index)
+        if target == self._shown:                              # Musik oder Video dazwischen: das Bild bleibt stehen
+            self._end_label.hide()
+            self._update_controls()
+            self.index_changed.emit(self._index)
+            return
+        self._shown = target
         old = self._rendered              # aktuell sichtbares Bild, bevor es ersetzt wird
-        image = self._image(self._index)
+        image = self._image(target) if target is not None else None
         self._images = [image] if image is not None else []   # Darstellung übernimmt ImagePresentationWindow
-        self._failed = image is None
+        self._failed = image is None and target is not None
         self._rendered_key = None
         self._end_label.hide()
         self._update_controls()
@@ -150,6 +247,8 @@ class GalleryWindow(ImagePresentationWindow):
     def _prefetch(self) -> None:
         """Das nächste Bild schon im Hintergrund laden, damit das Weiterklicken ohne Verzögerung klappt."""
         nxt = self._index + 1
+        while nxt < len(self._paths) and self._kinds[nxt] is not None:
+            nxt += 1                                           # Musik/Video überspringen: das nächste echte Bild laden
         if nxt < len(self._paths) and self.isVisible():
             self._image(nxt)
 
@@ -170,8 +269,9 @@ class GalleryWindow(ImagePresentationWindow):
     def goto(self, index: int) -> None:
         index = max(0, min(index, len(self._paths) - 1))
         if index != self._index:
+            forward = index > self._index
             self._index = index
-            self._show_current(animate=True)
+            self._show_current(animate=True, play=forward)
 
     # ------------------------------------------------------------------
     # Bedienelemente
@@ -272,6 +372,8 @@ class GalleryWindow(ImagePresentationWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self._video is not None:
+            self._video.setGeometry(self.rect())
         self._layout_controls()
 
     def paintEvent(self, event):
@@ -308,6 +410,8 @@ class GalleryWindow(ImagePresentationWindow):
         painter.drawPixmap(round(x), round(y), pixmap)
 
     def closeEvent(self, event):
+        self._stop_audio()
+        self._stop_video()
         self._fade_anim.stop()
         self._end_timer.stop()
         self._idle_timer.stop()
