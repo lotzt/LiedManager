@@ -12,7 +12,7 @@ from PyQt6.QtCore import (
     QEvent, QEventLoop, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QColor, QCursor, QImageIOHandler, QImageReader, QPainter, QPainterPath, QPen, QPixmap,
+    QColor, QCursor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from paths import user_data_dir
+from services import media_kinds
 from ui import theme as t
 from ui import widgets as w
 from ui.tooltip import show_tip
@@ -64,6 +65,43 @@ def is_image_file(path: str) -> bool:
     return os.path.splitext(path)[1][1:].lower() in image_suffixes()
 
 
+def is_sequence_file(path: str) -> bool:
+    """Darf in die Folge: Bild, Video oder Musik."""
+    return is_image_file(path) or media_kinds.is_media(path)
+
+
+def media_thumb_image(kind: str, name: str, width: int = THUMB_W * THUMB_DPR, height: int = THUMB_H * THUMB_DPR) -> QImage:
+    """Platzhalter für Video/Musik: dunkle Fläche mit Symbol und Dateiname (QImage, daher in jedem Thread nutzbar)."""
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    image.fill(QColor("#1d1b1a"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    accent = QColor(t.ACCENT_LIGHT)
+    cx, cy, size = width / 2, height * 0.40, height * 0.26
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(accent)
+    if kind == "video":                                       # Dreieck „Abspielen“
+        path = QPainterPath()
+        path.moveTo(cx - size * 0.6, cy - size)
+        path.lineTo(cx + size * 0.9, cy)
+        path.lineTo(cx - size * 0.6, cy + size)
+        path.closeSubpath()
+        painter.drawPath(path)
+    else:                                                     # Note
+        painter.drawEllipse(QRectF(cx - size * 0.9, cy + size * 0.2, size * 0.9, size * 0.7))
+        painter.drawRect(QRectF(cx - size * 0.1, cy - size * 0.9, size * 0.14, size * 1.4))
+        painter.drawRect(QRectF(cx - size * 0.1, cy - size * 0.9, size * 0.8, size * 0.28))
+    font = painter.font()
+    font.setPixelSize(max(10, int(height * 0.09)))
+    painter.setFont(font)
+    painter.setPen(QColor(t.TEXT_PRIMARY))
+    text_rect = QRectF(width * 0.06, height * 0.70, width * 0.88, height * 0.26)
+    label = painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, int(text_rect.width()))
+    painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, label)
+    painter.end()
+    return image
+
+
 def natural_key(name: str):
     """Sortierschlüssel, der „bild2“ vor „bild10“ stellt."""
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", name)]
@@ -78,7 +116,7 @@ def image_paths_from_mime(mime) -> list:
         if not url.isLocalFile():
             continue
         path = url.toLocalFile()
-        if os.path.isdir(path) or is_image_file(path):
+        if os.path.isdir(path) or is_sequence_file(path):
             paths.append(path)
     return paths
 
@@ -89,7 +127,7 @@ def expand_paths(paths) -> list:
     for path in paths:
         if os.path.isdir(path):
             try:
-                names = [n for n in os.listdir(path) if not n.startswith(".") and is_image_file(n)]
+                names = [n for n in os.listdir(path) if not n.startswith(".") and is_sequence_file(n)]
             except OSError:
                 continue
             files.extend(os.path.join(path, n) for n in sorted(names, key=natural_key))
@@ -451,12 +489,21 @@ class ImagesPanel(QWidget):
                     continue
                 if added and added % 6 == 0:
                     QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)   # Fenster friert bei vielen Bildern nicht ein
-                image = load_image(path, max_side=THUMB_W * THUMB_DPR * 2)
-                if image is None:
-                    failed.append(os.path.basename(path))
-                    continue
+                kind = media_kinds.kind_of(path)
+                if kind:                                  # Video/Musik: Platzhalter statt Vorschaubild
+                    if not os.path.isfile(path):
+                        failed.append(os.path.basename(path))
+                        continue
+                    pixmap = QPixmap.fromImage(media_thumb_image(kind, os.path.basename(path)))
+                    pixmap.setDevicePixelRatio(THUMB_DPR)
+                else:
+                    image = load_image(path, max_side=THUMB_W * THUMB_DPR * 2)
+                    if image is None:
+                        failed.append(os.path.basename(path))
+                        continue
+                    pixmap = make_thumbnail(image)
                 item = QListWidgetItem()
-                item.setData(Qt.ItemDataRole.UserRole, make_thumbnail(image))
+                item.setData(Qt.ItemDataRole.UserRole, pixmap)
                 item.setToolTip(f"{os.path.basename(path)}\nDoppelklick: anzeigen · ✕ oben rechts: entfernen · Esc: schließen")
                 self.list.addItem(item)
                 self._paths.append(path)
@@ -482,6 +529,20 @@ class ImagesPanel(QWidget):
         if self.list.count():
             self.list.set_current_row_visible(min(row, self.list.count() - 1))
         self._after_change()
+
+    def move_row(self, row: int, target: int) -> bool:
+        """Setzt einen Eintrag der Folge an eine andere Stelle. Gibt ``True`` zurück, wenn sich etwas geändert hat."""
+        count = self.list.count()
+        target = max(0, min(target, count - 1))
+        if not 0 <= row < count or row == target:
+            return False
+        item = self.list.takeItem(row)
+        self.list.insertItem(target, item)
+        self._paths = media_kinds.move(self._paths, row, target)
+        self.list.setCurrentRow(target)
+        self.list.set_current_row_visible(target)
+        self._after_change()
+        return True
 
     def remove_row(self, row: int) -> None:
         """Ein bestimmtes Bild entfernen (✕ am Bild)."""
@@ -527,10 +588,19 @@ class ImagesPanel(QWidget):
         menu = _rounded_menu(self)
         show = menu.addAction("Auf dem Beamer zeigen")
         remove = menu.addAction("Bild entfernen")
+        row = self.list.currentRow()
+        up = menu.addAction("Nach oben")
+        up.setEnabled(row > 0)
+        down = menu.addAction("Nach unten")
+        down.setEnabled(row < self.list.count() - 1)
         menu.addSeparator()
         clear = menu.addAction("Alle Bilder entfernen")
         chosen = menu.exec(self.list.viewport().mapToGlobal(pos))
-        if chosen is show:
+        if chosen is up:
+            self.move_row(row, row - 1)
+        elif chosen is down:
+            self.move_row(row, row + 1)
+        elif chosen is show:
             self._open_current()
         elif chosen is remove:
             self.remove_selected()

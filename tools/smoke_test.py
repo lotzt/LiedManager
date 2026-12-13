@@ -1787,6 +1787,23 @@ def main() -> int:
     settle()
     assert window.gallery_window is None, "Esc hat die Galerie nicht geschlossen"
 
+    # Musik und Video in der Folge: Platzhalter-Vorschau, Reihenfolge ändern, wieder entfernen
+    from PyQt6.QtCore import Qt as QtRole
+    from services import media_kinds
+    assert media_kinds.kind_of("a.MP3") == "audio" and media_kinds.kind_of("b.mov") == "video" and media_kinds.kind_of("c.png") is None
+    assert media_kinds.move([1, 2, 3, 4], 3, 0) == [4, 1, 2, 3] and media_kinds.move([1, 2], 0, 9) == [2, 1]
+    (folder / "lied.mp3").write_bytes(b"ID3")
+    (folder / "film.mp4").write_bytes(b"x")
+    added, failed = panel.add_paths([str(folder / "lied.mp3"), str(folder / "film.mp4")])
+    assert added == 2 and not failed and panel.count() == 5, "Musik/Video wurden nicht aufgenommen"
+    original = [os.path.basename(p) for p in panel.paths()]
+    assert panel.move_row(3, 0) and os.path.basename(panel.paths()[0]) == "lied.mp3", "Reihenfolge ändern klappt nicht"
+    assert panel.list.count() == 5 and panel.list.item(0).data(QtRole.ItemDataRole.UserRole) is not None
+    assert not panel.move_row(0, 0) and not panel.move_row(9, 0)
+    panel.remove_row(0)
+    panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
+    assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
+
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]
     window.current_song_full = window.db.get_song_full_data(song.rowid)
