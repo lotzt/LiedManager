@@ -786,7 +786,6 @@ def test_pausenfolie(tmp, window, app) -> None:
 
 def test_history_and_problem_report(tmp) -> None:
     """Liedhistorie (Datei lesen/suchen/zählen) und automatische Problemmeldung (Entdoppeln, Warteschlange, Datenschutz)."""
-    import tempfile
     from pathlib import Path
 
     from services import history, problem_report
@@ -1819,7 +1818,6 @@ def main() -> int:
     assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
 
     # PDF: jede Seite wird ein Bild in der Ablage
-    import tempfile
     from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter
     with tempfile.TemporaryDirectory() as pdf_dir:
         pdf_path = os.path.join(pdf_dir, "test.pdf")
