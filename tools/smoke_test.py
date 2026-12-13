@@ -741,7 +741,10 @@ def test_pausenfolie(tmp, window, app) -> None:
     old_text = panel.text_edit.toPlainText()
     panel.set_box(box)
     panel.text_edit.setPlainText("\n".join(f"Zeile {i}" for i in range(box.max_lines + 3)))
-    assert panel.text_edit.toPlainText().count("\n") < box.max_lines, "mehr Zeilen als im Original-Feld"
+    assert len(panel.lines()) == box.max_lines, "Zeilen über dem Limit dürfen nicht verwendet werden"
+    assert panel.extra_count() == 3 and len(panel.all_lines()) == box.max_lines + 3, "weitere Zeilen müssen vorgemerkt bleiben"
+    panel.text_edit.setPlainText("\n".join("x" for _ in range(panel.total_limit() + 5)))
+    assert len(panel.all_lines()) <= panel.total_limit(), "zu viele vorgemerkte Zeilen"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
