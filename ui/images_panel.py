@@ -412,6 +412,7 @@ class ImagesPanel(QWidget):
     open_requested = pyqtSignal(int)
     escape_requested = pyqtSignal()
     images_changed = pyqtSignal()
+    plan_requested = pyqtSignal()        # „Termin“-Knopf: Bilderfolgen planen
     order_changed = pyqtSignal()         # Reihenfolge der Folge wurde geändert (Beamer-Galerie muss mitziehen)
 
     def __init__(self, parent=None):
@@ -459,6 +460,17 @@ class ImagesPanel(QWidget):
         layout.addWidget(self.list, 1, Qt.AlignmentFlag.AlignTop)   # Liste beginnt immer oben (kein Verrutschen bei Überhöhe)
 
         self._after_change()
+
+    def take_plan_button(self) -> QPushButton:
+        """Knopf „Termin“ (Folgen für einen Tag vormerken); steht wie das ✕ in der Kopfzeile der Seitenleiste."""
+        button = QPushButton("Termin")
+        button.setFixedHeight(28)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setToolTip("Bilder, Musik und Videos für einen Termin vormerken")
+        button.setStyleSheet(t.pill_button_style(radius=14, font_size=12) + "QPushButton { padding: 0 12px; }")
+        button.clicked.connect(self.plan_requested)
+        return button
 
     def take_clear_button(self) -> QPushButton:
         """Gibt das ✕ an die Seitenleiste ab (es steht dort neben der Anzahl). Die eigene Kopfzeile ist danach leer und

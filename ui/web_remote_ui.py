@@ -18,7 +18,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, QSize, Qt, QTime, QTimer, 
 from PyQt6.QtGui import QImageReader
 
 from paths import user_data_dir
-from services import atem, media_kinds, site_access, songplan, xair
+from services import atem, image_plans, media_kinds, site_access, songplan, xair
 from services.recorder import IDLE
 from services.remote_common import RemoteError
 from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdialog)
@@ -285,6 +285,7 @@ class RemoteController(QObject):
         return data
 
     def upload(self, filename: str, data: bytes) -> dict:
+        day, filename = image_plans.split_name(filename)    # „@2026-12-20@film.mp4“: für diesen Termin vormerken
         folder = user_data_dir() / "web_uploads"
         folder.mkdir(parents=True, exist_ok=True)
         now = time.time()
@@ -296,6 +297,17 @@ class RemoteController(QObject):
                 pass
         target = folder / f"{uuid.uuid4().hex[:8]}_{_clean_filename(filename)}"
         target.write_bytes(data)
+
+        if day is not None:
+            def plan():
+                return self.window.image_plans.add_files(day, [str(target)])
+
+            added = self._on_gui(plan)
+            try:
+                target.unlink()                                 # die Kopie im Termin-Ordner genügt
+            except OSError:
+                pass
+            return {"added": 0, "planned": added, "failed": 0 if added else 1}
 
         def add():
             added, failed = self.window.images_panel.add_paths([str(target)])
@@ -368,6 +380,8 @@ class RemoteController(QObject):
             "plan": {"songs": songplan.get()},
             "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10],
                                   "kind": media_kinds.kind_of(p) or "image"} for p in paths]},
+            "plans": [{"date": e["date"], "count": len(e["paths"]), "loaded": e["loaded"], "label": image_plans.label(e)}
+                      for e in w.image_plans.plans],
             "gallery": ({"index": gallery.current_index, "count": gallery.image_count} if gallery is not None else None),
             "cameras": cameras,
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
@@ -462,6 +476,13 @@ class RemoteController(QObject):
 
     def _act_gallery_close(self, args: dict) -> dict:
         self.window.close_gallery()
+        return {"ok": True}
+
+    def _act_plans_remove(self, args: dict) -> dict:
+        day = str(args.get("date", ""))[:10]
+        if not any(e["date"] == day for e in self.window.image_plans.plans):
+            raise RemoteError("Diese Vormerkung gibt es nicht mehr.", 409)
+        self.window.image_plans.remove(day)
         return {"ok": True}
 
     def _act_images_move(self, args: dict) -> dict:

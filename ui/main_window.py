@@ -34,6 +34,7 @@ from ui.pausentimer_panel import PausentimerPanel
 from ui.player_panel import PlayerPanel
 from ui.presentation_window import ImagePresentationWindow
 from ui.recording_panel import RecordingPanel
+from ui.image_plan_ui import ImagePlanController
 from ui.recording_upload_ui import RecordingUploader
 from ui.settings_dialog import SettingsDialog
 from ui.songplan_dialog import SongPlanDialog, plan_icon, plan_tooltip
@@ -201,6 +202,8 @@ class MainWindow(QMainWindow):
 
         # Seitenleiste
         self.images_panel.open_requested.connect(self.open_gallery)
+        self.image_plans = ImagePlanController(self)       # Folgen für Termine (am Tag in die Ablage, danach gelöscht)
+        self.images_panel.plan_requested.connect(self.image_plans.open_dialog)
         self.images_panel.order_changed.connect(
             lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
         self.images_panel.escape_requested.connect(self.handle_escape)
