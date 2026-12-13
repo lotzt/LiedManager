@@ -146,8 +146,9 @@ HTML = """<!doctype html>
         <button id="pauseBtn" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play">__ICON_PLAY__</span><span class="i-pause">__ICON_STOP__</span></button>
         <button id="pauseChevron" class="chev" type="button" title="Ansagen ein- oder ausklappen" aria-label="Ansagen ein- oder ausklappen">__ICON_DOWN__</button>
       </div>
-      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen" aria-label="Ansagen"
+      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen – weitere Zeilen werden nur vorgemerkt" aria-label="Ansagen"
                 title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
+      <p id="linesExtra" class="muted" hidden></p>
       <p id="pauseOffline" class="muted" hidden></p>
     </section>
     </div>
@@ -1051,7 +1052,7 @@ JS = r"""(function () {
   });
 
   var pauseOpen = false;
-  var maxLines = 11, maxChars = 50, pauseFit = null;
+  var maxLines = 11, maxTotal = 51, maxChars = 50, pauseFit = null;
   var MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace';
   var measureCtx = null;
   function fitFont(px) {
@@ -1083,7 +1084,11 @@ JS = r"""(function () {
     box.style.font = fontAt(size);
     var lineH = Math.ceil(size * lineRatio);
     box.style.lineHeight = lineH + 'px';
-    box.style.height = (Math.max(maxLines, lines.length) * lineH + 16 + 2 + 8) + 'px';
+    box.style.height = (Math.max(maxLines + 3, lines.length) * lineH + 16 + 2 + 8) + 'px';
+    var extra = Math.max(0, lines.filter(function (l, i) { return i >= maxLines && l.trim() !== ''; }).length);
+    var note = $('linesExtra');
+    note.hidden = !extra;
+    note.textContent = extra ? 'Ab Zeile ' + (maxLines + 1) + ' nur vorgemerkt – wird nicht angezeigt (' + extra + ' Zeile' + (extra === 1 ? '' : 'n') + ')' : '';
     markTooWide();
   }
   /* Zeile breiter als das Feld der Folie (gemessen mit derselben Schrift): roter Rand. Gekürzt wird beim Speichern
@@ -1107,7 +1112,7 @@ JS = r"""(function () {
   }
   function fits(text) {
     var lines = text.split('\n');
-    if (lines.length > maxLines) { return false; }
+    if (lines.length > maxTotal) { return false; }
     if (pauseFit && pauseFit.chars) { return lines.every(function (l) { return lineWidth(l) <= pauseFit.width + 0.01; }); }
     if (maxChars > 0) { return lines.every(function (l) { return l.length <= maxChars; }); }
     return true;
@@ -1295,10 +1300,11 @@ JS = r"""(function () {
     title.textContent = p.running && p.seconds_left !== null ? 'noch ' + mmss(p.seconds_left) : 'Pausentimer';
     title.classList.toggle('run', p.running);
     maxLines = p.max_lines;
+    maxTotal = p.max_total || p.max_lines;
     maxChars = p.max_chars;
     pauseFit = p.fit || null;
     $('pauseOffline').hidden = true;
-    $('lines').title = 'Ansagen für die Pausenfolie – eine Zeile pro Ansage (höchstens ' + p.max_lines + ' Zeilen' +
+    $('lines').title = 'Ansagen für die Pausenfolie – eine Zeile pro Ansage (' + p.max_lines + ' Zeilen werden angezeigt, weitere nur vorgemerkt' +
       (p.max_chars > 0 ? ' mit je ' + p.max_chars + ' Zeichen' : '; zu lange Zeilen werden passend gekürzt') + ')';
     if (document.activeElement !== $('lines') && !$('lines').dataset.dirty) { $('lines').value = p.lines.join('\n'); lastFit = $('lines').value; }
     if (document.activeElement !== $('endTime') && !$('endTime').dataset.dirty) { $('endTime').value = p.end; }

@@ -353,8 +353,8 @@ class RemoteController(QObject):
                       "track": track, "slot": slot},
             "recording": {"state": w.recorder.state, "seconds": int(self._rec_seconds)},
             "pause": {"running": w.pausentimer.running, "end": panel.end_time().toString("HH:mm"),
-                      "lines": panel.lines(), "seconds_left": w.pausentimer.seconds_left(),
-                      "max_lines": panel.max_lines(), "max_chars": panel.max_chars(), "fit": panel.remote_fit()},
+                      "lines": panel.all_lines(), "seconds_left": w.pausentimer.seconds_left(),
+                      "max_lines": panel.max_lines(), "max_total": panel.total_limit(), "max_chars": panel.max_chars(), "fit": panel.remote_fit()},
             "plan": {"songs": songplan.get()},
             "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10]}
                                  for p in paths]},
@@ -532,7 +532,7 @@ class RemoteController(QObject):
         lines = args.get("lines", [])
         if not isinstance(lines, list):
             raise RemoteError("Ungültige Ansagen.", 400)
-        wanted = "\n".join(str(line)[:500] for line in lines[:50]).rstrip("\n")
+        wanted = "\n".join(str(line)[:500] for line in lines[:panel.total_limit()]).rstrip("\n")
         text = panel.fit_text(wanted)           # dieselben Grenzen wie im Programm (mit Pausenfolie: Breite ihres Felds)
         if text != panel.text_edit.toPlainText():
             panel.text_edit.setPlainText(text)
