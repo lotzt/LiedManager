@@ -39,6 +39,8 @@ class Command:
     kind: str
     text: str = ""
     prefix: str = ""         # Standard-Präfix des Stichworts (gilt, wenn weder Buchstabe noch Liederbuch genannt wurde)
+    number: int = None       # gesprochene Nummer (None bei Titel/Textstelle)
+    explicit: bool = False   # Buchstabe wurde ausdrücklich genannt („p 102“): ``text`` enthält ihn
 
 
 # Liederbücher, die man hinter der Nummer nennt („30 aus dem schwarzen“): Wortanfang → Präfix („“ = ohne Präfix)
@@ -50,11 +52,11 @@ BOOKS = (
 )
 
 
-def book_prefix(words: str):
+def book_prefix(words: str, books=None):
     """Präfix zu einem Liederbuch-Satz („aus dem roten“ → ``""``, „aus dem schwarzen“ → ``"s"``), sonst ``None``.
     Das erste erkannte Buchwort zählt („schwarzen feiert jesus“ → s, „pinken feiert jesus“ → m)."""
     for word in _clean_words(words):
-        for stems, prefix in BOOKS:
+        for stems, prefix in (BOOKS if books is None else [(w, p) for p, w in books]):
             for stem in stems:
                 if word.startswith(stem) or (len(word) >= 5 and difflib.SequenceMatcher(None, word[:len(stem) + 2], stem).ratio() >= 0.8):
                     return prefix
@@ -239,13 +241,13 @@ def parse(text: str, keyword="Lied"):
     if words[0] in _LETTER_WORDS and len(words) > 1:
         number = parse_number(words[1:])
         if number is not None:
-            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}")       # ausdrücklich genannter Buchstabe gilt
+            return Command(SONG, f"{_LETTER_WORDS[words[0]]}{number[0]}", number=number[0], explicit=True)   # genannter Buchstabe gilt
     match = re.match(r"^([a-z])(\d+)$", words[0])                 # „p102“
     if match:
-        return Command(SONG, f"{match.group(1)}{int(match.group(2))}")
+        return Command(SONG, f"{match.group(1)}{int(match.group(2))}", number=int(match.group(2)), explicit=True)
     number = parse_number(words)
     if number is not None and number[1] == len(words):
-        return Command(SONG, f"{prefix}{number[0]}")
+        return Command(SONG, f"{prefix}{number[0]}", prefix, number[0])
     if number is not None and words[number[1]] in {"aus", "im", "in", "vom", "von"}:
-        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}", prefix)    # „30 aus dem schwarzen“ (Liederbuch)
+        return Command(SONG, f"{number[0]} {' '.join(words[number[1]:])}", prefix, number[0])    # „30 aus dem schwarzen“ (Liederbuch)
     return Command(SONG, " ".join(words))                         # Titel oder Textstelle

@@ -5,7 +5,7 @@ import time
 
 from PyQt6.QtCore import QObject, QTimer
 
-from services import voice, voice_commands as vc
+from services import voice, voice_commands as vc, voice_rules, voice_score as vs
 from services.settings import app_settings
 from services.voice_learning import VoiceLearning
 
@@ -26,6 +26,8 @@ class VoiceController(QObject):
         self.listener.heard.connect(self._on_heard)
         self.listener.error.connect(self._on_error)
         self.learning = VoiceLearning()
+        self.rules = voice_rules.load()
+        self.test_window = None
         self._voice_loading = False
         self._pending = None                      # zuletzt per Sprache gewähltes Lied: Satz, Suchtext, Nummer, Zeit, frühere Versuche
         self._accept_timer = QTimer(self)
@@ -40,6 +42,7 @@ class VoiceController(QObject):
 
     def configure(self) -> None:
         """Nach dem Start und nach den Einstellungen: Zuhören passend zur Einstellung ein- oder ausschalten."""
+        self.reload_rules()
         self.listener.stop()
         if self.enabled() and self.listener.start():
             self._sync_pause()
@@ -64,44 +67,82 @@ class VoiceController(QObject):
         self.window._show_error("Sprachsteuerung", text)
 
     # --- Befehle ---------------------------------------------------------------------------------------------------
-    def _on_heard(self, text: str) -> None:
-        command = vc.parse(text, voice.keywords())
-        log.info("Sprachsteuerung: „%s“ → %s", text, command)
-        if command is None:
-            return
-        phrase = vc.normalize_phrase(text)
-        if command.kind == vc.SONG:
-            learned = self.learning.lookup(phrase)
-            if learned:
-                log.info("Sprachsteuerung: gelernt: „%s“ → %s (statt %s)", phrase, learned, command.text)
-                command = vc.Command(vc.SONG, learned)
-        try:
-            self._run(command, phrase)
-        except Exception:
-            log.warning("Sprachsteuerung: Befehl %s fehlgeschlagen", command, exc_info=True)
+    def reload_rules(self) -> None:
+        self.rules = voice_rules.load()
+        for warning in self.rules.warnings:
+            log.warning("Sprachsteuerung: Regeln: %s", warning)
 
-    def _run(self, command: vc.Command, phrase: str) -> None:
-        window = self.window
+    def db_prefixes(self) -> set:
+        return {parts[0] for song in self.window.db.all_songs() if (parts := vs.split_number(song.nummer))}
+
+    def open_test_window(self) -> None:
+        from ui.voice_test import VoiceTestWindow
+        if self.test_window is None:
+            self.test_window = VoiceTestWindow(self)
+        self.reload_rules()
+        self.test_window.show()
+        self.test_window.raise_()
+
+    def evaluate(self, text: str):
+        """Satz auswerten, ohne etwas zu schalten. ``None``, wenn kein Befehl erkannt wurde."""
+        command = vc.parse(text, voice.keywords())
+        if command is None:
+            return None
+        phrase = vc.normalize_phrase(text)
+        ev = vs.Evaluation(text, phrase, command)
+        if command.kind == vc.SONG:
+            ev.signals = vs.analyze(command, self.rules, self.learning, phrase)
+            ev.ranking = vs.rank(self.window.db.all_songs(), ev.signals, self.rules)
+        return ev
+
+    def _on_heard(self, text: str) -> None:
+        self.handle_text(text)
+
+    def handle_text(self, text: str, source: str = "Sprache", force_dry: bool = False) -> None:
+        ev = self.evaluate(text)
+        log.info("Sprachsteuerung: „%s“ → %s", text, ev.command if ev else None)
+        window = self.test_window
+        if window is not None and window.isVisible():
+            window.show_result(ev, source) if ev else window.show_unknown(text)
+        if ev is None or force_dry or (window is not None and window.is_dry()):
+            return
+        try:
+            self._run(ev)
+        except Exception:
+            log.warning("Sprachsteuerung: Befehl %s fehlgeschlagen", ev.command, exc_info=True)
+
+    def _run(self, ev) -> None:
+        window, command, phrase = self.window, ev.command, ev.phrase
         if command.kind == vc.SONG:
             retries = self._retries_of_previous()
-            text, book, choices = self._resolve_book(command.text, command.prefix)
+            sig, ranking = ev.signals, ev.ranking
             self._voice_loading = True
+            number, pending_text = None, command.text
             try:
-                if choices:                                                  # Liederbuch unbekannt: zur Auswahl anzeigen
-                    window._show_song_list(choices)
-                else:
+                if sig.number is None or not ranking.candidates:            # Titel/Textstelle oder nichts Passendes
+                    text = sig.learned or command.text
                     window.search_input.setText(text)
                     window._execute_search(text)
                     if window.results_list.isVisible() and window._results:     # mehrere Treffer: bester zuerst
                         window._hide_search_list()
                         window._load_song(window._results[0])
+                    song = window.current_song_summary
+                    number = str(song.nummer) if song is not None else None
+                    pending_text = text
+                elif ranking.decision == vs.LOAD:
+                    best = ranking.candidates[0].song
+                    window.search_input.setText(str(best.nummer))
+                    window._hide_search_list()
+                    window._load_song(best)
+                    number = pending_text = str(best.nummer)
+                else:                                                         # unsicher: Vorschläge zur Auswahl
+                    window._show_song_list([c.song for c in ranking.candidates])
+                    number = ""
             finally:
                 self._voice_loading = False
-            song = window.current_song_summary
-            number = "" if choices else (str(song.nummer) if song is not None else None)
             if number is not None:
-                self._pending = {"phrase": phrase, "text": command.text if choices else text, "number": number, "when": time.time(),
-                                 "retries": retries, "book": book}
+                self._pending = {"phrase": phrase, "text": pending_text, "number": number, "when": time.time(),
+                                 "retries": retries, "book": sig.book}
                 self._accept_timer.start(ACCEPT_AFTER_S * 1000)
         elif command.kind == vc.SHOW:
             if window.current_song_full:
@@ -115,33 +156,6 @@ class VoiceController(QObject):
             gallery = window.gallery_window
             if gallery is not None and gallery.isVisible():
                 gallery.step(1 if command.kind == vc.NEXT else -1)
-
-    def _resolve_book(self, text: str, default_prefix: str = ""):
-        """„30 aus dem schwarzen“: Wörter hinter der Nummer sind das Liederbuch. Gelerntes Präfix → ``(suchtext, buch, None)``;
-        unbekanntes Buch → alle Lieder mit dieser Nummer zur Auswahl ``(text, buch, lieder)``; sonst unverändert."""
-        match = re.match(r"^(\d+)\s+(\D.*)$", text)
-        if not match:
-            return text, "", None
-        number, book = int(match.group(1)), match.group(2).strip()
-        prefix = self.learning.book_prefix(book)                 # Gelerntes zuerst, dann die festen Liederbücher
-        if prefix is None:
-            prefix = vc.book_prefix(book)
-        if prefix is not None:
-            return f"{prefix}{number}", book, None
-        found, seen = [], set()
-        for summary in self.window.db.all_songs():
-            key = str(summary.nummer).lower().replace(" ", "")
-            parts = re.fullmatch(r"([a-z]*)0*(\d+)", key)
-            if parts and int(parts.group(2)) == number:
-                for song in self.window.db.search_songs(f"{parts.group(1)}{number}"):
-                    if song.rowid not in seen:
-                        seen.add(song.rowid)
-                        found.append(song)
-        if len(found) == 1:
-            return f"{self._prefix_of(found[0])}{number}", book, None
-        if not found:                                            # kein Lied mit dieser Nummer: Standard-Präfix des Stichworts
-            return f"{default_prefix}{number}", book, None
-        return text, book, found
 
     @staticmethod
     def _prefix_of(song) -> str:
