@@ -610,7 +610,7 @@ JS = r"""(function () {
         showLogin();
         throw new Error('Bitte anmelden.');
       }
-      if (res.ok && (path.indexOf('/api/thumb/') === 0 || path.indexOf('/api/inbox_img/') === 0)) { return res.blob(); }
+      if (res.ok && (path.indexOf('/api/thumb/') === 0 || path.indexOf('/api/songimg/') === 0 || path.indexOf('/api/inbox_img/') === 0)) { return res.blob(); }
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
           var err = new Error(data.error || ('Fehler ' + res.status));
@@ -854,7 +854,10 @@ JS = r"""(function () {
         tile.appendChild(img);
         tile.appendChild(el('span', 'no', String(n + 1)));
         box.appendChild(tile);
-        request('GET', '/api/thumb/' + (1000 + n)).then(function (blob) {
+        /* zuerst aus dem Datenbank-Abgleich (Server, geht ohne Programm), sonst vom Programm */
+        request('GET', '/api/songimg/' + n + '?k=' + encodeURIComponent(number)).catch(function () {
+          return request('GET', '/api/thumb/' + (1000 + n));
+        }).then(function (blob) {
           if (key !== songImgKey) { return; }
           var url = URL.createObjectURL(blob);
           songImgUrls.push(url);
