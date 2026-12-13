@@ -190,11 +190,15 @@ HTML = """<!doctype html>
       <div class="caption">Abgelegte Bilder – antippen zeigt auf dem Beamer</div>
       <div id="thumbs" class="thumbs"></div>
       <p id="noImages" class="muted">Noch keine Bilder. Lade welche vom Handy hoch.</p>
+      <div id="planList" class="planlist" hidden></div>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
         <label class="pill filebtn" title="Bilder, Musik oder Videos von diesem Gerät hinzufügen (bis 8 MB je Datei)">Hinzufügen
           <input id="upload" type="file" accept="image/*,audio/*,video/*" multiple hidden>
+        </label>
+        <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
+          <span>Für Termin</span> <input id="uploadDate" type="date">
         </label>
         <button id="clearBtn" class="pill" title="Alle abgelegten Bilder entfernen">Alle entfernen</button>
       </div>
@@ -511,6 +515,11 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
 .thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
+.datefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
+.datefield input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; font: inherit; }
+.planlist { margin: 10px 0; }
+.planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
+.planrow .del2 { width: 30px; height: 30px; border-radius: 15px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; }
 .thumb .kind { position: absolute; left: 6px; top: 5px; font-size: 11px; color: var(--text); background: rgba(26,24,23,.78); border-radius: 8px; padding: 1px 7px; }
 .thumb .mv { position: absolute; bottom: 4px; width: 30px; height: 26px; padding: 0; font-size: 20px; line-height: 22px; color: var(--text); background: rgba(26,24,23,.82); border: 1px solid var(--border); border-radius: 13px; }
 .thumb .mv.back { right: 38px; }
@@ -560,6 +569,7 @@ JS = r"""(function () {
   var state = null;
   var thumbKeys = '';
   var thumbUrls = [];
+  var planSig = '';
   var songImgKey = '';
   var songImgUrls = [];
   var searchTimer = null;
@@ -895,6 +905,26 @@ JS = r"""(function () {
     chip.textContent = (running ? 'Aufnahme ' : 'Pause ') + mmss(rec.seconds);
   }
 
+  function renderPlans(plans) {
+    var sig = JSON.stringify(plans || []);
+    if (sig === planSig) { return; }
+    planSig = sig;
+    var box = $('planList');
+    box.textContent = '';
+    box.hidden = !(plans && plans.length);
+    if (!plans || !plans.length) { return; }
+    box.appendChild(el('div', 'caption', 'Für Termine vorgemerkt'));
+    plans.forEach(function (p) {
+      var row = el('div', 'planrow');
+      row.appendChild(el('span', '', p.label + (p.loaded ? ' · geladen' : '')));
+      var del = el('button', 'del2', '×');
+      del.type = 'button';
+      del.title = 'Vormerkung löschen';
+      del.dataset.plan = p.date;
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
   function mvButton(i, dir) {
     var b = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
     b.type = 'button';
@@ -904,6 +934,7 @@ JS = r"""(function () {
     return b;
   }
   function renderImages(s) {
+    renderPlans(s.plans);
     var items = s.images.items;
     var keys = items.map(function (it) { return it.key; }).join(',');
     $('noImages').hidden = items.length > 0;
@@ -1459,6 +1490,10 @@ JS = r"""(function () {
     var tile = e.target.closest('.thumb');
     if (tile) { actQuiet('images_open', { index: Number(tile.dataset.index) }); }
   });
+  on('planList', 'click', function (e) {
+    var del = e.target.closest('button[data-plan]');
+    if (del && window.confirm('Diese Vormerkung samt Dateien löschen?')) { actQuiet('plans_remove', { date: del.dataset.plan }); }
+  });
   on('clearBtn', 'click', function () {
     if (window.confirm('Alle abgelegten Bilder entfernen?')) { actQuiet('images_clear'); }
   });
@@ -1494,17 +1529,21 @@ JS = r"""(function () {
   on('upload', 'change', function () {
     var files = Array.prototype.slice.call($('upload').files);
     $('upload').value = '';
-    var done = 0, failed = 0, queued = 0;
+    var done = 0, failed = 0, queued = 0, planned = 0;
     files.reduce(function (chain, file) {
       return chain.then(function () {
-        return request('POST', '/api/upload?name=' + encodeURIComponent(file.name), undefined, file).then(function (r) {
+        var when = $('uploadDate').value;
+        var name = (when ? '@' + when + '@' : '') + file.name;
+        return request('POST', '/api/upload?name=' + encodeURIComponent(name), undefined, file).then(function (r) {
           if (r.queued) { queued += 1; refreshQueue(); }
+          planned += r.planned || 0;
           done += r.added || 0;
           failed += r.failed || 0;
         }).catch(function (err) { failed += 1; toast(err.message, true); });
       });
     }, Promise.resolve()).then(function () {
       if (queued) { toast(queued + (queued === 1 ? ' Bild' : ' Bilder') + ' vorgemerkt – kommen beim nächsten Programmstart'); }
+      if (planned) { toast(planned + (planned === 1 ? ' Datei' : ' Dateien') + ' für den Termin vorgemerkt'); }
       if (done) { toast(done + (done === 1 ? ' Bild' : ' Bilder') + ' hinzugefügt'); }
       refresh();
     });

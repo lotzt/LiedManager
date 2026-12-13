@@ -1804,6 +1804,20 @@ def main() -> int:
     panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
     assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
 
+    # Bilderfolge für einen Termin: vormerken, am Tag in die Ablage, danach löschen
+    from datetime import date as _date, timedelta as _td
+    from ui.image_plan_ui import ImagePlanDialog
+    plans_ctl = window.image_plans
+    event_day = _date.today() + _td(days=2)
+    assert plans_ctl.add_files(event_day, [str(folder / "bild1.png")]) == 1 and len(plans_ctl.plans) == 1
+    plans_ctl.tick()
+    assert panel.count() == 3, "Folge für übermorgen darf heute noch nicht geladen werden"
+    plans_ctl.tick(event_day)
+    assert panel.count() == 4 and plans_ctl.plans[0]["loaded"], "Folge wurde am Termin nicht in die Ablage geladen"
+    ImagePlanDialog(plans_ctl, window).deleteLater()
+    plans_ctl.tick(event_day + _td(days=1))
+    assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
+
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]
     window.current_song_full = window.db.get_song_full_data(song.rowid)
