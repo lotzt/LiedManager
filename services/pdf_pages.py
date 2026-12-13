@@ -1,4 +1,4 @@
-"""PDF-Seiten als Bilder: jede Seite wird eine PNG-Datei, die ganz normal in die Ablage kommt (nutzt QtPdf)."""
+"""PDF-Seiten als Bilder: jede Seite wird eine PNG-Datei, die ganz normal in die Ablage kommt (nutzt pypdfium2)."""
 from __future__ import annotations
 
 import hashlib
@@ -21,33 +21,22 @@ def pages_folder(pdf: str, base: Path) -> Path:
 
 def render_pdf(pdf: str, folder: Path) -> list:
     """Rendert alle Seiten nach ``folder``/seite-001.png … und gibt die Pfade zurück (leer bei Fehler)."""
-    from PyQt6.QtCore import QSize
-    from PyQt6.QtGui import QColor, QImage, QPainter
-    from PyQt6.QtPdf import QPdfDocument
+    import pypdfium2 as pdfium
 
-    document = QPdfDocument(None)
-    if document.load(pdf) != QPdfDocument.Error.None_:
-        return []
-    count = document.pageCount()
-    folder.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for index in range(count):
-        target = folder / f"seite-{index + 1:03d}.png"
-        if not target.is_file():
-            size = document.pagePointSize(index)
-            if size.width() <= 0 or size.height() <= 0:
-                continue
-            scale = PAGE_LONG_SIDE / max(size.width(), size.height())
-            rendered = document.render(index, QSize(max(1, int(size.width() * scale)), max(1, int(size.height() * scale))))
-            if rendered.isNull():
-                continue
-            canvas = QImage(rendered.size(), QImage.Format.Format_RGB32)
-            canvas.fill(QColor("white"))
-            painter = QPainter(canvas)
-            painter.drawImage(0, 0, rendered)
-            painter.end()
-            if not canvas.save(str(target), "PNG"):
-                continue
-        paths.append(str(target))
-    document.close()
-    return paths
+    document = pdfium.PdfDocument(pdf)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for index in range(len(document)):
+            target = folder / f"seite-{index + 1:03d}.png"
+            if not target.is_file():
+                page = document[index]
+                width, height = page.get_size()
+                if width <= 0 or height <= 0:
+                    continue
+                image = page.render(scale=PAGE_LONG_SIDE / max(width, height)).to_pil().convert("RGB")
+                image.save(str(target), "PNG")
+            paths.append(str(target))
+        return paths
+    finally:
+        document.close()
