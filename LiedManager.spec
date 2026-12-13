@@ -16,6 +16,7 @@ BUILD = ROOT / "build"
 version_ns = {}
 exec((ROOT / "version.py").read_text(encoding="utf-8"), version_ns)
 VERSION = version_ns["__version__"]
+PLIST_VERSION = VERSION.split("-")[0]          # Apple erwartet nur Zahlen (3.0.0-beta.1 → 3.0.0)
 APP_NAME = version_ns["APP_NAME"]
 
 datas = [
@@ -91,8 +92,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": APP_NAME,
             "CFBundleDisplayName": APP_NAME,
-            "CFBundleShortVersionString": VERSION,
-            "CFBundleVersion": VERSION,
+            "CFBundleShortVersionString": PLIST_VERSION,
+            "CFBundleVersion": PLIST_VERSION,
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "11.0",
             "NSMicrophoneUsageDescription": "LiedManager nimmt die Predigt über das Mikrofon auf.",

@@ -3,10 +3,11 @@ import math
 import re
 import sys
 
-from PyQt6.QtCore import QEvent, QObject, Qt, QTime, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, Qt, QTime, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QTextEdit, QVBoxLayout
 
+from services import announce_dates
 from services.settings import app_settings
 from services.settings_keys import KEY_PAUSE_TEXT
 from ui import theme as t
@@ -194,6 +195,10 @@ class PausentimerPanel(QFrame):
         self._apply_field_style(font.pixelSize())
         self.text_edit.textChanged.connect(self._on_text_changed)
         self._mark_extra()
+        self.apply_dates(force=True)
+        self._date_timer = QTimer(self)                    # über Nacht und bei offenem Programm: alle 5 Minuten prüfen
+        self._date_timer.timeout.connect(self.apply_dates)
+        self._date_timer.start(5 * 60 * 1000)
         self.text_edit.setVisible(False)
         layout.addWidget(self.text_edit)
 
@@ -297,6 +302,17 @@ class PausentimerPanel(QFrame):
         """Die Zeilen, die verwendet werden (Beamer, Pausenfolie): die ersten ``max_lines``, jede auf die Breite des Feldes
         gekürzt. Alles darüber ist nur vorgemerkt."""
         return [self._clip(line) for line in self.all_lines()[: self.max_lines()]]
+
+    def apply_dates(self, force: bool = False) -> bool:
+        """Datum in den Ansagen aufräumen: Vorbeigegangenes löschen, heutiges durch HEUTE ersetzen. Während des Tippens
+        im Feld wartet es (``force`` ignoriert das). Gibt ``True`` zurück, wenn sich der Text geändert hat."""
+        if not force and self.text_edit.hasFocus():
+            return False
+        lines, changed = announce_dates.process(self.all_lines())
+        if not changed:
+            return False
+        self.text_edit.setPlainText("\n".join(lines))          # löst _on_text_changed aus: speichert, Beamer aktualisiert sich
+        return True
 
     def extra_count(self) -> int:
         """Anzahl der Zeilen, die nur vorgemerkt sind (nicht verwendet werden)."""

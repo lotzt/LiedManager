@@ -450,6 +450,7 @@ class MainWindow(QMainWindow):
         if self.pausentimer.running:
             self.pausentimer.stop()
         else:
+            self.pausentimer_panel.apply_dates(force=True)         # Vorbeigegangenes Datum raus, heutiges → HEUTE
             self.pausentimer.start(self.pausentimer_panel.lines(), self.pausentimer_panel.end_time())
             self._apply_announcement_box()       # beim ersten Start wird die Vorlage evtl. erst übernommen
 

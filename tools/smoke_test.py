@@ -65,6 +65,9 @@ def test_updater_logic(tmp: Path) -> None:
     assert up.parse_version("v2.10.1") == (2, 10, 1) and up.parse_version("kaputt") is None
     assert up.is_newer("v2.0.10", "2.0.9") and up.is_newer("v3.0.0", "2.9.9")
     assert not up.is_newer("v2.0.0", "2.0.0") and not up.is_newer("v1.9.9", "2.0.0") and not up.is_newer("x", "2.0.0")
+    assert up.is_newer("3.0.0-beta.2", "3.0.0-beta.1") and up.is_newer("3.0.0", "3.0.0-beta.9")
+    assert not up.is_newer("3.0.0-beta.1", "3.0.0") and up.is_newer("3.0.0-beta.1", "2.9.9") and up.is_prerelease("v3.0.0-beta.1")
+    assert up.newest_release([{"tag_name": "v2.2.9"}, {"tag_name": "v3.0.0-beta.1", "prerelease": True}, {"tag_name": "v9.9.9", "draft": True}])["tag_name"] == "v3.0.0-beta.1"
     assert up.asset_suffix("win32", "AMD64") == "-Windows-Setup.exe"
     assert up.asset_suffix("darwin", "arm64") == "-macOS-arm64.dmg"
     assert up.asset_suffix("darwin", "x86_64") == "-macOS-x86_64.dmg"
@@ -745,6 +748,10 @@ def test_pausenfolie(tmp, window, app) -> None:
     assert panel.extra_count() == 3 and len(panel.all_lines()) == box.max_lines + 3, "weitere Zeilen müssen vorgemerkt bleiben"
     panel.text_edit.setPlainText("\n".join("x" for _ in range(panel.total_limit() + 5)))
     assert len(panel.all_lines()) <= panel.total_limit(), "zu viele vorgemerkte Zeilen"
+    from datetime import date, timedelta
+    old_day, today = date.today() - timedelta(days=3), date.today()
+    panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
+    assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"

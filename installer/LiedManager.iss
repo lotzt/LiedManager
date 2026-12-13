@@ -2,6 +2,9 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
+#ifndef MyAppNumeric
+  #define MyAppNumeric MyAppVersion
+#endif
 #define MyAppName "LiedManager"
 #define MyAppExe "LiedManager.exe"
 
@@ -25,7 +28,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppNumeric}
 
 [Languages]
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"

@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 
 KEY_CHECK_ON_START = "update_check_on_start"
 KEY_SKIPPED = "update_skipped_version"
+KEY_CHANNEL = "update_channel"             # "stable" (normale Version) oder "beta"
 
 
 class _CheckWorker(QThread):
@@ -61,6 +62,10 @@ class _DownloadWorker(QThread):
             self.failed.emit(f"Unerwarteter Fehler: {exc}")
 
 
+def beta_enabled() -> bool:
+    return app_settings().value(KEY_CHANNEL, "stable", type=str) == "beta"
+
+
 def check_on_start_enabled() -> bool:
     return app_settings().value(KEY_CHECK_ON_START, True, type=bool)
 
@@ -76,7 +81,7 @@ class UpdateController(QObject):
         super().__init__(window)
         self.window = window
         self.repo = GITHUB_REPO if repo is None else repo
-        self._fetch = fetch or updater.fetch_latest
+        self._fetch = fetch or (lambda repo: updater.fetch_latest(repo, beta=beta_enabled()))
         self._check_worker = None
         self._download_worker = None
         self._progress = None
