@@ -201,6 +201,8 @@ class MainWindow(QMainWindow):
 
         # Seitenleiste
         self.images_panel.open_requested.connect(self.open_gallery)
+        self.images_panel.order_changed.connect(
+            lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
         self.images_panel.escape_requested.connect(self.handle_escape)
         self.images_panel.images_changed.connect(
             lambda: self.side_panel.set_images_count(self.images_panel.count()))

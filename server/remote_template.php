@@ -55,7 +55,8 @@ const REC_MAX_BYTES  = 2147483648; // größte Aufnahme (2 GB)
 const REPORT_KEEP     = 2592000;    // Problemmeldungen werden nach 30 Tagen gelöscht
 const REPORT_MAX      = 200;        // … und es bleiben höchstens so viele
 const SEARCH_MAX     = 60;         // höchstens so viele Treffer (wie im Programm)
-const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
+const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
+    '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
 
 @ini_set('memory_limit', '256M');
 @ini_set('display_errors', '0');
@@ -1031,7 +1032,7 @@ function browser_api(string $api): void {
             }
         }
         if (!$ok || strlen($name) > 80) {
-            fail(415, 'Nur Bilder (PNG, JPG, GIF, BMP, WebP) sind erlaubt.');
+            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
         }
         $data = read_body(MAX_UPLOAD);
         if ($data === '') {

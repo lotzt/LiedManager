@@ -116,6 +116,20 @@ class GalleryWindow(ImagePresentationWindow):
                 return i
         return None
 
+    def reorder(self, paths) -> None:
+        """Reihenfolge der Folge wurde geändert (dieselben Dateien): aktueller Eintrag und Bild auf dem Beamer bleiben dieselben."""
+        paths = list(paths)
+        if sorted(paths) != sorted(self._paths) or paths == self._paths:
+            return
+        current = self._paths[self._index]
+        shown = self._paths[self._shown] if self._shown is not None else None
+        self._paths = paths
+        self._kinds = [media_kinds.kind_of(p) for p in paths]
+        self._index = paths.index(current)
+        self._shown = paths.index(shown) if shown is not None else None
+        self._update_controls()
+        self.index_changed.emit(self._index)
+
     def _stop_audio(self) -> None:
         if self._audio is not None:
             self._audio.stop()

@@ -412,6 +412,7 @@ class ImagesPanel(QWidget):
     open_requested = pyqtSignal(int)
     escape_requested = pyqtSignal()
     images_changed = pyqtSignal()
+    order_changed = pyqtSignal()         # Reihenfolge der Folge wurde geändert (Beamer-Galerie muss mitziehen)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -542,6 +543,7 @@ class ImagesPanel(QWidget):
         self.list.setCurrentRow(target)
         self.list.set_current_row_visible(target)
         self._after_change()
+        self.order_changed.emit()
         return True
 
     def remove_row(self, row: int) -> None:
