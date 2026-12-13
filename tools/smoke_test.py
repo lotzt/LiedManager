@@ -65,6 +65,9 @@ def test_updater_logic(tmp: Path) -> None:
     assert up.parse_version("v2.10.1") == (2, 10, 1) and up.parse_version("kaputt") is None
     assert up.is_newer("v2.0.10", "2.0.9") and up.is_newer("v3.0.0", "2.9.9")
     assert not up.is_newer("v2.0.0", "2.0.0") and not up.is_newer("v1.9.9", "2.0.0") and not up.is_newer("x", "2.0.0")
+    assert up.is_newer("3.0.0-beta.2", "3.0.0-beta.1") and up.is_newer("3.0.0", "3.0.0-beta.9")
+    assert not up.is_newer("3.0.0-beta.1", "3.0.0") and up.is_newer("3.0.0-beta.1", "2.9.9") and up.is_prerelease("v3.0.0-beta.1")
+    assert up.newest_release([{"tag_name": "v2.2.9"}, {"tag_name": "v3.0.0-beta.1", "prerelease": True}, {"tag_name": "v9.9.9", "draft": True}])["tag_name"] == "v3.0.0-beta.1"
     assert up.asset_suffix("win32", "AMD64") == "-Windows-Setup.exe"
     assert up.asset_suffix("darwin", "arm64") == "-macOS-arm64.dmg"
     assert up.asset_suffix("darwin", "x86_64") == "-macOS-x86_64.dmg"

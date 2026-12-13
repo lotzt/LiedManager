@@ -26,9 +26,10 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 API_URL = "https://api.github.com/repos/{repo}/releases/latest"
+LIST_URL = "https://api.github.com/repos/{repo}/releases?per_page=30"
 TIMEOUT = 15
 CHUNK = 256 * 1024
-_VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
+_VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-(?:beta|rc|alpha)[.\-]?(\d+))?", re.IGNORECASE)
 
 
 class UpdateError(Exception):
@@ -56,11 +57,26 @@ class UpdateInfo:
 def parse_version(text):
     """„v2.1.0“ / „2.1.0“ -> (2, 1, 0); ``None``, wenn es keine Versionsnummer ist."""
     match = _VERSION.match(str(text or "").strip())
-    return tuple(int(part) for part in match.groups()) if match else None
+    return tuple(int(part) for part in match.groups()[:3]) if match else None
+
+
+def version_key(text):
+    """Sortierschlüssel: Vorabversionen (``3.0.0-beta.2``) liegen vor der fertigen Version ``3.0.0``; ``None`` bei Unsinn."""
+    match = _VERSION.match(str(text or "").strip())
+    if not match:
+        return None
+    major, minor, patch, pre = match.groups()
+    return (int(major), int(minor), int(patch), 1, 0) if pre is None and "-" not in match.group(0) \
+        else (int(major), int(minor), int(patch), 0, int(pre or 0))
+
+
+def is_prerelease(text) -> bool:
+    key = version_key(text)
+    return key is not None and key[3] == 0
 
 
 def is_newer(remote, local) -> bool:
-    remote_v, local_v = parse_version(remote), parse_version(local)
+    remote_v, local_v = version_key(remote), version_key(local)
     return remote_v is not None and local_v is not None and remote_v > local_v
 
 
@@ -99,11 +115,26 @@ def _open(url: str, accept: str):
     return urllib.request.urlopen(request, timeout=TIMEOUT, context=_ssl_context())
 
 
-def fetch_latest(repo: str) -> dict:
-    """Liefert das neueste veröffentlichte Release (ohne Entwürfe und Vorabversionen)."""
+def newest_release(releases) -> dict:
+    """Das Release mit der höchsten Version (Vorabversionen eingeschlossen, Entwürfe nicht)."""
+    best, best_key = None, None
+    for release in releases if isinstance(releases, list) else []:
+        key = version_key(release.get("tag_name"))
+        if release.get("draft") or key is None:
+            continue
+        if best_key is None or key > best_key:
+            best, best_key = release, key
+    if best is None:
+        raise UpdateError("Es wurde kein Release gefunden. Ist das Repository öffentlich und gibt es schon eines?")
+    return best
+
+
+def fetch_latest(repo: str, beta: bool = False) -> dict:
+    """Neuestes veröffentlichtes Release. Normal: ohne Entwürfe und Vorabversionen; ``beta``: auch Beta-Versionen."""
     try:
-        with _open(API_URL.format(repo=repo), "application/vnd.github+json") as response:
-            return json.load(response)
+        with _open((LIST_URL if beta else API_URL).format(repo=repo), "application/vnd.github+json") as response:
+            data = json.load(response)
+        return newest_release(data) if beta else data
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise UpdateError("Es wurde kein Release gefunden. Ist das Repository öffentlich und gibt es schon eines?") from exc

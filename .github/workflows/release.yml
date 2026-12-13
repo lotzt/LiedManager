@@ -70,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" installer\LiedManager.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" "/DMyAppNumeric=$($env:VERSION -replace '-.*','')" installer\LiedManager.iss
       - name: Portable ZIP
         shell: pwsh
         run: Compress-Archive -Path dist\LiedManager -DestinationPath "dist\LiedManager-$env:VERSION-Windows-Portable.zip"
@@ -185,6 +185,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ github.ref_name }}
           name: LiedManager ${{ needs.version.outputs.version }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
           body: |
             LiedManager ${{ needs.version.outputs.version }}
 

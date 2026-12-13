@@ -28,7 +28,7 @@ from ui.settings.mixer import MixerTab
 from ui.settings.remote import RemoteTab
 from ui.settings.songs import SongsTab
 from ui.sync_ui import KEY_SYNC_AUTO, KEY_SYNC_URL
-from ui.updater_ui import KEY_CHECK_ON_START
+from ui.updater_ui import KEY_CHANNEL, KEY_CHECK_ON_START
 from ui.web_remote_ui import KEY_DEVICE_NAME, KEY_SITE_ENABLED, KEY_SITE_TOKEN, KEY_SITE_URL
 from version import __version__
 
@@ -226,6 +226,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         self.audio2_name_input.setText(s.value(KEY_AUDIO_2_NAME, "", type=str))
         self.rec_path_input.setText(s.value(KEY_RECORDING_PATH, "", type=str))
         self.update_checkbox.setChecked(s.value(KEY_CHECK_ON_START, True, type=bool))
+        self._select_data(self.update_channel_combo, s.value(KEY_CHANNEL, "stable", type=str))
         self.db_path_input.setText(s.value(KEY_DATABASE_PATH, "", type=str))
         self.sync_url_input.setText(s.value(KEY_SYNC_URL, "", type=str))
         self.sync_auto_checkbox.blockSignals(True)
@@ -310,6 +311,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         s.setValue(KEY_SITE_URL, self.site_url_input.text().strip())
         s.setValue(KEY_SITE_TOKEN, self.site_token_input.text().strip())
         s.setValue(KEY_CHECK_ON_START, self.update_checkbox.isChecked())
+        s.setValue(KEY_CHANNEL, self.update_channel_combo.currentData() or "stable")
 
         s.setValue(KEY_CAMERA_1_NAME, self.cam1_combo.currentText())
         s.setValue(KEY_CAMERA_2_NAME, self.cam2_combo.currentText())
