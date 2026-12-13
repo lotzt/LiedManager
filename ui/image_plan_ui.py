@@ -84,10 +84,12 @@ class ImagePlanController(QObject):
         panel = self.window.images_panel
         changed = False
         for entry in image_plans.expired(self.plans, today):          # Termin vorbei: aus der Ablage nehmen, Dateien löschen
-            for path in entry["paths"]:
+            folder = _folder_for(date.fromisoformat(entry["date"]))
+            prefix = str(folder) + os.sep
+            for path in [p for p in panel.paths() if p in entry["paths"] or p.startswith(prefix)]:   # auch PDF-Seiten
                 if path in panel.paths():
                     panel.remove_row(panel.paths().index(path))
-            shutil.rmtree(_folder_for(date.fromisoformat(entry["date"])), ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
             self.plans.remove(entry)
             changed = True
         for entry in image_plans.due(self.plans, today):              # Termin heute: in die Ablage laden
@@ -170,7 +172,7 @@ class ImagePlanDialog(QDialog):
 
     def _add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "Dateien für den Termin", "",
-                                                "Bilder, Musik, Videos (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
+                                                "Bilder, PDF, Musik, Videos (*.pdf *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
                                                 "*.wav *.ogg *.opus *.flac *.mp4 *.mov *.m4v *.webm *.mkv *.avi);;Alle Dateien (*)")
         if paths:
             self.ctl.add_files(self._day(), paths)

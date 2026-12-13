@@ -22,7 +22,7 @@ APP_NAME = version_ns["APP_NAME"]
 datas = [
     (str(ROOT / "ui" / "assets"), "ui/assets"),
 ]
-hiddenimports = []
+hiddenimports = ["PyQt6.QtPdf"]
 
 # optionale Pakete nur einpacken, wenn im Build-Python vorhanden
 if importlib.util.find_spec("certifi"):

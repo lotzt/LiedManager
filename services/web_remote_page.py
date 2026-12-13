@@ -194,8 +194,8 @@ HTML = """<!doctype html>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
-        <label class="pill filebtn" title="Bilder, Musik oder Videos von diesem Gerät hinzufügen (bis 8 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,audio/*,video/*" multiple hidden>
+        <label class="pill filebtn" title="Bilder, PDFs, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept="image/*,application/pdf,audio/*,video/*" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">

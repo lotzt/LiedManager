@@ -1818,6 +1818,24 @@ def main() -> int:
     plans_ctl.tick(event_day + _td(days=1))
     assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
 
+    # PDF: jede Seite wird ein Bild in der Ablage
+    import tempfile
+    from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter
+    with tempfile.TemporaryDirectory() as pdf_dir:
+        pdf_path = os.path.join(pdf_dir, "test.pdf")
+        writer = QPdfWriter(pdf_path)
+        pdf_painter = _QPainter(writer)
+        pdf_painter.drawText(200, 400, "Seite 1")
+        writer.newPage()
+        pdf_painter.drawText(200, 400, "Seite 2")
+        pdf_painter.end()
+        before = panel.count()
+        added_pdf, failed_pdf = panel.add_paths([pdf_path])
+        assert added_pdf == 2 and not failed_pdf and panel.count() == before + 2, "PDF-Seiten wurden nicht als Bilder angelegt"
+        panel.remove_row(panel.count() - 1)
+        panel.remove_row(panel.count() - 1)
+        assert panel.count() == before
+
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]
     window.current_song_full = window.db.get_song_full_data(song.rowid)
