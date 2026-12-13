@@ -390,10 +390,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_position()
+        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen (startet ggf. den Upload)
+        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
+        self.uploader.wait_on_close(self)  # läuft ein Upload: Fortschritt und Restzeit zeigen, warten oder beenden
         self.hide()                       # sofort weg vom Bildschirm; das Aufräumen (Abgleich, Mischer …) läuft danach
         QApplication.processEvents()
-        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen
-        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
         self.playback.stop()
         self.camera_panel.stop_streams()
         self.pausentimer.shutdown()

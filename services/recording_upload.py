@@ -94,3 +94,19 @@ def upload_file(url: str, token: str, path: str, on_progress=None, should_stop=N
                 on_progress(offset, total)
             if last:
                 return stored
+
+
+def eta_seconds(done: int, total: int, elapsed: float):
+    """Geschätzte Restzeit in Sekunden aus dem bisherigen Tempo; ``None``, solange sich noch nichts schätzen lässt."""
+    if total <= 0 or done <= 0 or elapsed < 0.5:
+        return None
+    return max(0, round((total - done) / (done / elapsed)))
+
+
+def format_seconds(seconds: int) -> str:
+    """„35 Sekunden“, „1 Minute 5 Sekunden“."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} Sekunde" + ("" if seconds == 1 else "n")
+    minutes, rest = divmod(seconds, 60)
+    return f"{minutes} Minute" + ("" if minutes == 1 else "n") + (f" {rest} Sekunde" + ("" if rest == 1 else "n") if rest else "")

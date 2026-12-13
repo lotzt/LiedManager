@@ -68,6 +68,9 @@ def test_updater_logic(tmp: Path) -> None:
     assert up.is_newer("3.0.0-beta.2", "3.0.0-beta.1") and up.is_newer("3.0.0", "3.0.0-beta.9")
     assert not up.is_newer("3.0.0-beta.1", "3.0.0") and up.is_newer("3.0.0-beta.1", "2.9.9") and up.is_prerelease("v3.0.0-beta.1")
     assert up.newest_release([{"tag_name": "v2.2.9"}, {"tag_name": "v3.0.0-beta.1", "prerelease": True}, {"tag_name": "v9.9.9", "draft": True}])["tag_name"] == "v3.0.0-beta.1"
+    from services import recording_upload as ru
+    assert ru.eta_seconds(25, 100, 5.0) == 15 and ru.eta_seconds(0, 100, 5.0) is None and ru.eta_seconds(50, 100, 0.1) is None
+    assert ru.format_seconds(1) == "1 Sekunde" and ru.format_seconds(65) == "1 Minute 5 Sekunden" and ru.format_seconds(120) == "2 Minuten"
     assert up.asset_suffix("win32", "AMD64") == "-Windows-Setup.exe"
     assert up.asset_suffix("darwin", "arm64") == "-macOS-arm64.dmg"
     assert up.asset_suffix("darwin", "x86_64") == "-macOS-x86_64.dmg"
