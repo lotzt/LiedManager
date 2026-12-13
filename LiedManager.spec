@@ -23,6 +23,7 @@ datas = [
     (str(ROOT / "ui" / "assets"), "ui/assets"),
 ]
 hiddenimports = []
+binaries = []
 
 # optionale Pakete nur einpacken, wenn im Build-Python vorhanden
 if importlib.util.find_spec("certifi"):
@@ -35,6 +36,13 @@ if importlib.util.find_spec("keyring"):
 if importlib.util.find_spec("playwright"):          # „Bei CCLI melden“: nur dabei, wenn im Build-Python installiert
     datas += collect_data_files("playwright")        # enthält den Playwright-Treiber; genutzt wird der installierte Chrome/Edge
     hiddenimports += collect_submodules("playwright")
+if importlib.util.find_spec("pypdfium2"):             # PDF-Seiten als Bilder; bringt die PDFium-Bibliothek mit
+    from PyInstaller.utils.hooks import collect_all
+    for pkg in ("pypdfium2", "pypdfium2_raw"):
+        _d, _b, _h = collect_all(pkg)
+        datas += _d
+        binaries += _b
+        hiddenimports += _h
 for module in ("PyATEMMax", "ATEM"):
     if importlib.util.find_spec(module):
         hiddenimports += collect_submodules(module)
@@ -52,6 +60,7 @@ if sys.platform.startswith("win") and (BUILD / "version_info.txt").exists():
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=["bootstrap",  # Paket-Nachinstallation läuft nur im Quellcode (main.py importiert sie nur dort)

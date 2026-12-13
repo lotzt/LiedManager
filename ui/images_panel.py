@@ -4,6 +4,7 @@
 * ``ImagesPanel``      zeigt die abgelegten Bilder als Vorschau; Doppelklick wirft sie auf den Beamer.
 * ``load_image``       lädt ein Bild verkleinert und nach EXIF-Ausrichtung gedreht (wird auch von der Galerie genutzt).
 """
+import logging
 import os
 from pathlib import Path
 import re
@@ -20,10 +21,12 @@ from PyQt6.QtWidgets import (
 )
 
 from paths import user_data_dir
-from services import media_kinds
+from services import media_kinds, pdf_pages
 from ui import theme as t
 from ui import widgets as w
 from ui.tooltip import show_tip
+
+log = logging.getLogger(__name__)
 
 MAX_SIDE = 3840          # größere Bilder werden beim Laden auf 4K-Kantenlänge verkleinert
 THUMB_W, THUMB_H = 192, 108   # 16:9; Karte (+ 2 × 6 px) = 204 px = genau die Breite der Seitenleiste (wie die Kamerafelder)
@@ -43,10 +46,11 @@ _suffixes = None
 def _discard_upload(path: str) -> None:
     """Hochgeladene Bilder (Ordner web_uploads) werden mit dem Entfernen aus der Ablage auch von der Platte gelöscht."""
     try:
-        folder = (user_data_dir() / "web_uploads").resolve()
         target = Path(path).resolve()
-        if folder in target.parents:
-            target.unlink()
+        for name in ("web_uploads", "pdf_seiten"):
+            if (user_data_dir() / name).resolve() in target.parents:
+                target.unlink()
+                break
     except OSError:
         pass
 
@@ -66,8 +70,8 @@ def is_image_file(path: str) -> bool:
 
 
 def is_sequence_file(path: str) -> bool:
-    """Darf in die Folge: Bild, Video oder Musik."""
-    return is_image_file(path) or media_kinds.is_media(path)
+    """Darf in die Folge: Bild, PDF, Video oder Musik."""
+    return is_image_file(path) or pdf_pages.is_pdf(path) or media_kinds.is_media(path)
 
 
 def media_thumb_image(kind: str, name: str, width: int = THUMB_W * THUMB_DPR, height: int = THUMB_H * THUMB_DPR) -> QImage:
@@ -131,9 +135,26 @@ def expand_paths(paths) -> list:
             except OSError:
                 continue
             files.extend(os.path.join(path, n) for n in sorted(names, key=natural_key))
+        elif pdf_pages.is_pdf(path):
+            files.extend(_pdf_to_images(path))
         else:
             files.append(path)
     return files
+
+
+def _pdf_to_images(pdf: str) -> list:
+    """Jede PDF-Seite wird ein Bild. Liegt die PDF in einem Upload-/Termin-Ordner, bleiben die Seiten dort daneben."""
+    own = [(user_data_dir() / name).resolve() for name in ("web_uploads", "folgen")]
+    here = Path(pdf).resolve().parent
+    base = here if any(o == here or o in here.parents for o in own) else user_data_dir() / "pdf_seiten"
+    try:
+        pages = pdf_pages.render_pdf(pdf, pdf_pages.pages_folder(pdf, base))
+    except Exception:
+        log.warning("PDF konnte nicht gelesen werden: %s", pdf, exc_info=True)
+        return []
+    if pages and base == here:
+        _discard_upload(pdf)                                   # nur die Seiten behalten
+    return pages
 
 
 def load_image(path: str, max_side: int = MAX_SIDE):

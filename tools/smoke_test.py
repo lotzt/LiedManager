@@ -786,7 +786,6 @@ def test_pausenfolie(tmp, window, app) -> None:
 
 def test_history_and_problem_report(tmp) -> None:
     """Liedhistorie (Datei lesen/suchen/zählen) und automatische Problemmeldung (Entdoppeln, Warteschlange, Datenschutz)."""
-    import tempfile
     from pathlib import Path
 
     from services import history, problem_report
@@ -1817,6 +1816,23 @@ def main() -> int:
     ImagePlanDialog(plans_ctl, window).deleteLater()
     plans_ctl.tick(event_day + _td(days=1))
     assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
+
+    # PDF: jede Seite wird ein Bild in der Ablage
+    from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter
+    with tempfile.TemporaryDirectory() as pdf_dir:
+        pdf_path = os.path.join(pdf_dir, "test.pdf")
+        writer = QPdfWriter(pdf_path)
+        pdf_painter = _QPainter(writer)
+        pdf_painter.drawText(200, 400, "Seite 1")
+        writer.newPage()
+        pdf_painter.drawText(200, 400, "Seite 2")
+        pdf_painter.end()
+        before = panel.count()
+        added_pdf, failed_pdf = panel.add_paths([pdf_path])
+        assert added_pdf == 2 and not failed_pdf and panel.count() == before + 2, "PDF-Seiten wurden nicht als Bilder angelegt"
+        panel.remove_row(panel.count() - 1)
+        panel.remove_row(panel.count() - 1)
+        assert panel.count() == before
 
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]
