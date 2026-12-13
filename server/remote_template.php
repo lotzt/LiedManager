@@ -664,6 +664,56 @@ function offline_search(PDO $db, string $raw): array {
     return $reply(array_column($found, 2));
 }
 
+/** Bild ``$n`` (0–3 = bild1–bild4) eines Liedes aus dem Datenbank-Abgleich (Tabelle von sync.php) als JPEG; null, wenn es das Lied
+ *  oder das Bild dort nicht gibt (z. B. weil das Lied noch nie abgeglichen wurde). */
+function sync_song_image(PDO $db, string $key, int $n): ?string {
+    try {
+        $q = $db->prepare('SELECT data, parts_uid, parts_n FROM lm_songs WHERE k = ? AND deleted = 0');
+        $q->execute([$key]);
+        $row = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $json = (string)$row['data'];
+        if ($row['parts_uid'] !== null) {
+            $json = '';
+            $p = $db->prepare('SELECT data FROM lm_parts WHERE up = ? ORDER BY idx');
+            $p->execute([$row['parts_uid']]);
+            foreach ($p->fetchAll(PDO::FETCH_COLUMN) as $part) {
+                $json .= $part;
+            }
+        }
+    } catch (Throwable $e) {
+        return null;                                        // Abgleich nicht eingerichtet
+    }
+    $song = json_decode($json, true);
+    unset($json);
+    $b64 = is_array($song) ? ($song['cols']['bild' . ($n + 1)]['b'] ?? null) : null;
+    unset($song);
+    $raw = is_string($b64) && $b64 !== '' ? base64_decode($b64, true) : false;
+    if ($raw === false || $raw === '') {
+        return null;
+    }
+    if (!function_exists('imagecreatefromstring')) {
+        return $raw;                                        // ohne GD: Bild unverändert (Browser erkennt das Format selbst)
+    }
+    $src = @imagecreatefromstring($raw);
+    if (!$src) {
+        return $raw;
+    }
+    $w = imagesx($src);
+    $h = imagesy($src);
+    $scale = min(1.0, 1400 / max($w, $h));
+    $tw = max(1, (int)round($w * $scale));
+    $th = max(1, (int)round($h * $scale));
+    $dst = imagecreatetruecolor($tw, $th);
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));        // durchsichtige Bilder auf weiß (wie dunkle Schrift auf hellem Grund)
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $tw, $th, $w, $h);
+    ob_start();
+    imagejpeg($dst, null, 85);
+    return (string)ob_get_clean();
+}
+
 /** Nummer → Lied (wie die Nummernsuche im Programm, Verweise aufgelöst); null, wenn es keine solche Nummer gibt. */
 function plan_titles(PDO $db, array $numbers): array {
     $q = $db->prepare('SELECT dev, gen FROM lm_rm_songs_ver ORDER BY dev = ? DESC, updated DESC LIMIT 1');
@@ -955,6 +1005,20 @@ function browser_api(string $api): void {
             fail(400, 'Ungültige Anfrage.');
         }
         run_job($db, 'thumb', $index, null, JOB_WAIT);
+    }
+
+    if (strpos($api, 'songimg/') === 0 && $method === 'GET') {
+        $n = substr($api, 8);
+        $key = (string)($_GET['k'] ?? '');
+        if (!ctype_digit($n) || (int)$n > 3 || $key === '' || strlen($key) > 190) {
+            fail(400, 'Ungültige Anfrage.');
+        }
+        $image = sync_song_image($db, $key, (int)$n);
+        if ($image === null) {
+            fail(404, 'Dieses Bild liegt nicht im Datenbank-Abgleich.');
+        }
+        $type = function_exists('imagecreatefromstring') ? 'image/jpeg' : (string)(@getimagesizefromstring($image)['mime'] ?? 'application/octet-stream');
+        send(200, $image, $type, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     if ($api === 'upload' && $method === 'POST') {

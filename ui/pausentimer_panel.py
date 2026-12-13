@@ -4,8 +4,8 @@ import re
 import sys
 
 from PyQt6.QtCore import QEvent, QObject, Qt, QTime, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetrics, QFontMetricsF
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QVBoxLayout
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QTextCharFormat, QTextCursor
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QTextEdit, QVBoxLayout
 
 from services.settings import app_settings
 from services.settings_keys import KEY_PAUSE_TEXT
@@ -85,6 +85,8 @@ class PausentimerPanel(QFrame):
     HEADER_HEIGHT = 64
     BOTTOM_PAD = 10
     MAX_LINES = 11
+    EXTRA_LINES = 40                     # weitere Zeilen, die nur vorgemerkt werden (nicht auf der Folie)
+    EXTRA_VISIBLE = 3                    # davon sichtbar, ohne zu scrollen
     MAX_CHARS = 50
     # Windows zeichnet dieselbe Pixelgröße deutlich zierlicher als macOS – dort eine Stufe größer
     FONT_PX = 12 if sys.platform.startswith("win") else 11
@@ -150,9 +152,7 @@ class PausentimerPanel(QFrame):
         layout.addLayout(header)
 
         self.text_edit = QPlainTextEdit()
-        self.text_edit.setPlaceholderText(
-            f"Ansagen (max. {self.MAX_LINES} Zeilen / {self.MAX_CHARS} Zeichen)"
-        )
+        self.text_edit.setPlaceholderText(self._placeholder(self.MAX_LINES, f" / {self.MAX_CHARS} Zeichen"))
         font = t.body_font()
         font.setPixelSize(self.FONT_PX)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, self.LETTER_SPACING)
@@ -176,14 +176,14 @@ class PausentimerPanel(QFrame):
         self.text_edit.setToolTip("Eine Zeile pro Ansage")
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.text_edit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.text_edit.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.text_edit.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.text_edit.document().setDocumentMargin(0)
         self.text_edit.installEventFilter(self)
         self.text_edit.viewport().installEventFilter(self)
-        for bar in (self.text_edit.verticalScrollBar(), self.text_edit.horizontalScrollBar()):
-            bar.rangeChanged.connect(lambda *_a, b=bar: b.setValue(0))
+        self.text_edit.horizontalScrollBar().rangeChanged.connect(lambda *_a: self.text_edit.horizontalScrollBar().setValue(0))
 
-        self.text_height = self.MAX_LINES * QFontMetrics(font).lineSpacing() + 2 * 8 + 2 + 2 + 14   # 14 = Luft, damit nie gescrollt wird
+        # 14 = Luft, damit die letzte Zeile nie angeschnitten wird; dazu EXTRA_VISIBLE vorgemerkte Zeilen
+        self.text_height = (self.MAX_LINES + self.EXTRA_VISIBLE) * QFontMetrics(font).lineSpacing() + 2 * 8 + 2 + 2 + 14
         self.text_edit.setFixedHeight(self.text_height)
 
         saved_text = str(settings.value(KEY_PAUSE_TEXT, ""))          # keine vorausgefüllten Ansagen
@@ -193,6 +193,7 @@ class PausentimerPanel(QFrame):
         self._last_text = self.text_edit.toPlainText()
         self._apply_field_style(font.pixelSize())
         self.text_edit.textChanged.connect(self._on_text_changed)
+        self._mark_extra()
         self.text_edit.setVisible(False)
         layout.addWidget(self.text_edit)
 
@@ -225,16 +226,17 @@ class PausentimerPanel(QFrame):
             self.text_edit.setFont(self._default_font)
             self._sync_tab_width()
             self._apply_field_style(self._default_font.pixelSize())
-            self.text_edit.setPlaceholderText(f"Ansagen (max. {self.MAX_LINES} Zeilen / {self.MAX_CHARS} Zeichen)")
+            self.text_edit.setPlaceholderText(self._placeholder(self.MAX_LINES, f" / {self.MAX_CHARS} Zeichen"))
         else:
             self._box_font_px = None
             self._fit_box_font()             # Feld in den Proportionen der Vorlage, Schrift im selben Maßstab
-            self.text_edit.setPlaceholderText(f"Ansagen (max. {box.max_lines} Zeilen)")
+            self.text_edit.setPlaceholderText(self._placeholder(box.max_lines, ""))
         text = self.text_edit.toPlainText()
         clamped = self._clamp(text)
         if clamped != text:
             self.text_edit.setPlainText(clamped)        # löst _on_text_changed aus (speichert, Beamer aktualisiert sich)
         self._last_text = self.text_edit.toPlainText()
+        self._mark_extra()
 
     PAD_X, PAD_Y = 12, 8                 # Innenabstand des Ansagen-Felds (links = rechts)
 
@@ -245,7 +247,7 @@ class PausentimerPanel(QFrame):
         if box is None:
             return
         inner_w = max(60, (self._width or self.text_edit.width()) - 2 * self.PAD_X - 2)
-        max_inner_h = max(40, 3 * self.text_height - 2 * self.PAD_Y - 2)   # nur extrem hohe Felder werden verkleinert
+        max_inner_h = max(40, 4 * self.text_height - 2 * self.PAD_Y - 2)   # nur extrem hohe Felder werden verkleinert
         font = QFont(box.font)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0)
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)   # Breiten wachsen genau mit der Größe
@@ -257,7 +259,7 @@ class PausentimerPanel(QFrame):
         for _ in range(4):                                  # stufenlos (Bruchteile von Punkten) statt ganzer Pixel
             size *= beamer * target / max(1.0, QFontMetricsF(font).horizontalAdvance(sample))
             font.setPointSizeF(max(4.0, size))
-        while size > 4.0 and box.max_lines * QFontMetricsF(font).lineSpacing() > max_inner_h:
+        while size > 4.0 and (box.max_lines + self.EXTRA_VISIBLE) * QFontMetricsF(font).lineSpacing() > max_inner_h:
             size *= 0.97
             font.setPointSizeF(size)
         used_w = QFontMetricsF(font).horizontalAdvance(sample) / beamer * box.width
@@ -267,7 +269,7 @@ class PausentimerPanel(QFrame):
         self._apply_field_style(0, f"{self.PAD_Y}px {self.PAD_X + extra_x}px")
         # Qt setzt jede Zeile auf ganze Pixel (aufgerundet) – dazu etwas Luft, damit die letzte Zeile nie angeschnitten wird
         line = math.ceil(QFontMetricsF(font).lineSpacing())
-        inner_h = box.max_lines * line + math.ceil(line * 0.5)
+        inner_h = (box.max_lines + self.EXTRA_VISIBLE) * line + math.ceil(line * 0.5)
         self.field_height = inner_h + 2 * self.PAD_Y + 2 + 4
         self.text_edit.setFixedHeight(self.field_height)
 
@@ -283,8 +285,48 @@ class PausentimerPanel(QFrame):
     # ------------------------------------------------------------------
     # API
     # ------------------------------------------------------------------
-    def lines(self):
+    @staticmethod
+    def _placeholder(max_lines: int, chars: str) -> str:
+        return f"Ansagen (max. {max_lines} Zeilen{chars}) – weitere Zeilen werden nur vorgemerkt"
+
+    def all_lines(self):
+        """Alle Zeilen im Feld, auch die vorgemerkten."""
         return self.text_edit.toPlainText().splitlines()
+
+    def lines(self):
+        """Die Zeilen, die verwendet werden (Beamer, Pausenfolie): die ersten ``max_lines``, jede auf die Breite des Feldes
+        gekürzt. Alles darüber ist nur vorgemerkt."""
+        return [self._clip(line) for line in self.all_lines()[: self.max_lines()]]
+
+    def extra_count(self) -> int:
+        """Anzahl der Zeilen, die nur vorgemerkt sind (nicht verwendet werden)."""
+        return max(0, len(self.all_lines()) - self.max_lines())
+
+    def total_limit(self) -> int:
+        return self.max_lines() + self.EXTRA_LINES
+
+    def _clip(self, line: str) -> str:
+        if self._box is None:
+            return line[: self.MAX_CHARS]
+        while line and not self._box.line_fits(line):
+            line = line[:-1]
+        return line
+
+    def _mark_extra(self) -> None:
+        """Vorgemerkte Zeilen (über dem Limit) grau und kursiv zeigen."""
+        selections = []
+        block = self.text_edit.document().findBlockByNumber(self.max_lines())
+        while block.isValid():
+            cursor = QTextCursor(block)
+            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(t.TEXT_MUTED))
+            fmt.setFontItalic(True)
+            sel = QTextEdit.ExtraSelection()
+            sel.cursor, sel.format = cursor, fmt
+            selections.append(sel)
+            block = block.next()
+        self.text_edit.setExtraSelections(selections)
 
     def max_chars(self) -> int:
         """Zeichen je Zeile; 0 = keine feste Zahl (mit Pausenfolie entscheidet die Breite ihres Textfelds)."""
@@ -335,15 +377,11 @@ class PausentimerPanel(QFrame):
         self.chevron.setPixmap(w.themed_icon(svg, t.TEXT_MUTED, 16).pixmap(16, 16))
 
     def _clamp(self, text: str) -> str:
-        lines = text.split("\n")[: self.max_lines()]
-        if self._box is None:
-            return "\n".join(line[: self.MAX_CHARS] for line in lines)
-        fitted = []
-        for line in lines:
-            while line and not self._box.line_fits(line):
-                line = line[:-1]
-            fitted.append(line)
-        return "\n".join(fitted)
+        return "\n".join(self._clip(line) for line in text.split("\n")[: self.total_limit()])
+
+    def _text_ok(self, text: str) -> bool:
+        lines = text.split("\n")
+        return len(lines) <= self.total_limit() and all(self._clip(line) == line for line in lines)
 
     def _on_time_changed(self, time: QTime) -> None:
         self.end_time_changed.emit(time)
@@ -351,19 +389,20 @@ class PausentimerPanel(QFrame):
     def _on_text_changed(self) -> None:
         text = self.text_edit.toPlainText()
         if self._box is not None:
-            if not self._box.fits(text):                   # passt nicht mehr ins Original-Feld: Eingabe zurücknehmen
+            if not self._text_ok(text):                    # zu breit oder zu viele Zeilen: Eingabe zurücknehmen
                 cursor = self.text_edit.textCursor()
                 pos = cursor.position() - (len(text) - len(self._last_text))
                 self.text_edit.blockSignals(True)
-                self.text_edit.setPlainText(self._last_text if self._box.fits(self._last_text) else self._clamp(text))
+                self.text_edit.setPlainText(self._last_text if self._text_ok(self._last_text) else self._clamp(text))
                 cursor.setPosition(max(0, min(pos, len(self.text_edit.toPlainText()))))
                 self.text_edit.setTextCursor(cursor)
                 self.text_edit.blockSignals(False)
             self._last_text = self.text_edit.toPlainText()
             app_settings().setValue(KEY_PAUSE_TEXT, self._last_text)
+            self._mark_extra()
             return
         lines = text.split("\n")
-        if len(lines) > self.MAX_LINES or any(len(line) > self.MAX_CHARS for line in lines):
+        if len(lines) > self.total_limit() or any(len(line) > self.MAX_CHARS for line in lines):
             cursor = self.text_edit.textCursor()
             pos = cursor.position()
             new_text = self._clamp(text)
@@ -373,15 +412,17 @@ class PausentimerPanel(QFrame):
             self.text_edit.setTextCursor(cursor)
             self.text_edit.blockSignals(False)
         app_settings().setValue(KEY_PAUSE_TEXT, self.text_edit.toPlainText())
+        self._mark_extra()
 
     def eventFilter(self, obj: QObject, event) -> bool:
-        """Verhindert schon beim Tippen mehr als MAX_LINES Zeilen bzw. MAX_CHARS Zeichen pro Zeile."""
+        """Verhindert schon beim Tippen mehr als ``total_limit()`` Zeilen bzw. MAX_CHARS Zeichen pro Zeile."""
         if obj in (self.text_edit, self.text_edit.viewport()) and event.type() == QEvent.Type.Wheel:
-            return True                                    # Feld wird nicht gescrollt
+            if self.text_edit.verticalScrollBar().maximum() == 0:
+                return True                                # nichts zu scrollen: Rad gehört der Seite
         if obj is self.text_edit and event.type() == QEvent.Type.KeyPress:
             cursor = self.text_edit.textCursor()
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                if (self.text_edit.document().blockCount() >= self.max_lines()
+                if (self.text_edit.document().blockCount() >= self.total_limit()
                         and not cursor.hasSelection()):
                     return True
             else:
