@@ -745,6 +745,10 @@ def test_pausenfolie(tmp, window, app) -> None:
     assert panel.extra_count() == 3 and len(panel.all_lines()) == box.max_lines + 3, "weitere Zeilen müssen vorgemerkt bleiben"
     panel.text_edit.setPlainText("\n".join("x" for _ in range(panel.total_limit() + 5)))
     assert len(panel.all_lines()) <= panel.total_limit(), "zu viele vorgemerkte Zeilen"
+    from datetime import date, timedelta
+    old_day, today = date.today() - timedelta(days=3), date.today()
+    panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
+    assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
