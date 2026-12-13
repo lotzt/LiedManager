@@ -3,7 +3,6 @@ nach dem Termin werden sie samt Kopien gelöscht. Vormerken geht hier im Program
 import logging
 import os
 import shutil
-import time
 from datetime import date, timedelta
 
 from PyQt6.QtCore import QDate, QObject, QTimer, pyqtSignal
