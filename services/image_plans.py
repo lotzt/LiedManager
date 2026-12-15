@@ -78,3 +78,45 @@ def label(entry: dict, today: date = None) -> str:
     if today is not None and day == today:
         text += " (heute)"
     return text
+
+
+def find(plans: list, key: str):
+    return next((e for e in plans if e["date"] == key), None)
+
+
+def remove_file(plans: list, key: str, index: int):
+    """Nimmt eine Datei aus dem Eintrag (der Eintrag verschwindet, wenn er leer wird). Gibt den Pfad oder ``None`` zurück."""
+    entry = find(plans, key)
+    if entry is None or not 0 <= index < len(entry["paths"]):
+        return None
+    path = entry["paths"].pop(index)
+    if not entry["paths"]:
+        plans.remove(entry)
+    return path
+
+
+def move_file(plans: list, key: str, index: int, delta: int) -> bool:
+    """Verschiebt eine Datei innerhalb des Eintrags um ``delta`` Stellen."""
+    entry = find(plans, key)
+    if entry is None or not 0 <= index < len(entry["paths"]):
+        return False
+    target = max(0, min(index + delta, len(entry["paths"]) - 1))
+    if target == index:
+        return False
+    entry["paths"].insert(target, entry["paths"].pop(index))
+    return True
+
+
+def reschedule(plans: list, old_key: str, new_key: str, new_paths: list) -> None:
+    """Legt den Eintrag auf einen anderen Tag (mit den schon umgezogenen Pfaden); gibt es den Tag schon, wird zusammengeführt."""
+    entry = find(plans, old_key)
+    if entry is None:
+        return
+    plans.remove(entry)
+    other = find(plans, new_key)
+    if other is None:
+        plans.append({"date": new_key, "paths": list(new_paths), "loaded": False})
+    else:
+        other["paths"] += [p for p in new_paths if p not in other["paths"]]
+        other["loaded"] = False
+    plans.sort(key=lambda e: e["date"])

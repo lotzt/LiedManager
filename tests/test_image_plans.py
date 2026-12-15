@@ -38,3 +38,18 @@ def test_speichern(tmp_path):
 def test_label():
     assert ip.label({"date": "2026-12-20", "paths": ["a"]}, TODAY) == "So 20.12.2026 – 1 Datei (heute)"
     assert ip.label({"date": "2026-12-27", "paths": ["a", "b"]}) == "So 27.12.2026 – 2 Dateien"
+
+
+def test_edit_files_and_reschedule():
+    plans = []
+    ip.add(plans, date(2026, 12, 20), ["a", "b", "c"])
+    assert ip.move_file(plans, "2026-12-20", 2, -1) and plans[0]["paths"] == ["a", "c", "b"]
+    assert not ip.move_file(plans, "2026-12-20", 0, -1)
+    assert ip.remove_file(plans, "2026-12-20", 1) == "c" and plans[0]["paths"] == ["a", "b"]
+    ip.add(plans, date(2026, 12, 27), ["x"])
+    ip.reschedule(plans, "2026-12-20", "2026-12-27", ["a2", "b2"])
+    assert [e["date"] for e in plans] == ["2026-12-27"] and plans[0]["paths"] == ["x", "a2", "b2"]
+    assert ip.remove_file(plans, "2026-12-27", 0) == "x"
+    ip.remove_file(plans, "2026-12-27", 0)
+    ip.remove_file(plans, "2026-12-27", 0)
+    assert plans == []
