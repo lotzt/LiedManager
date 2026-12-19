@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget, QListWid
                              QVBoxLayout)
 
 from services import songplan
+from ui.reorder import ReorderMixin
 from ui import theme as t
 from ui import widgets as w
 
@@ -58,6 +59,22 @@ def plan_tooltip(count: int) -> str:
             "Klicken: Liste ansehen und bearbeiten")
 
 
+class _OrderList(ReorderMixin, QListWidget):
+    """Liste der vorgemerkten Lieder: Ziehen ändert die Reihenfolge (nur, wenn sie gerade die Reihenfolge zeigt)."""
+
+    row_moved = pyqtSignal(int, int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._reorder_setup()
+        self.draggable = False
+
+    def mouseMoveEvent(self, event):
+        if not self.draggable:
+            self._drag_start = None
+        super().mouseMoveEvent(event)
+
+
 class SongPlanDialog(QDialog):
     """Bearbeiten speichert sofort (kurz verzögert); ``changed`` meldet es dem Hauptfenster."""
     changed = pyqtSignal()
@@ -93,7 +110,8 @@ class SongPlanDialog(QDialog):
         self.list_caption = QLabel()
         self.list_caption.setStyleSheet(t.caption_style())
         layout.addWidget(self.list_caption)
-        self.list = QListWidget()
+        self.list = _OrderList()
+        self.list.row_moved.connect(self._moved)
         self.list.setStyleSheet(t.list_style())
         self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.list.itemActivated.connect(self._pick)
@@ -146,6 +164,7 @@ class SongPlanDialog(QDialog):
         self.list.clear()
         if _LETTER.match(text):
             self._letter_block = block.blockNumber()
+            self.list.draggable = False
             songs = self.db.search_songs(text) if self.db is not None else []
             self.list_caption.setText(f"Alle Nummern mit „{text}“ – Doppelklick oder Enter übernimmt"
                                       if songs else f"Keine Nummern mit „{text}“")
@@ -156,12 +175,22 @@ class SongPlanDialog(QDialog):
                 self.list.addItem(item)
             return
         self._letter_block = -1
+        self.list.draggable = True
         lines = [line for line in self._lines() if not _LETTER.match(line)]
+        self._order = lines
         self.list_caption.setText("Reihenfolge" if lines else "Noch keine Lieder vorgemerkt")
         for position, number in enumerate(lines, 1):
             item = QListWidgetItem(f"{position}.  {self._title(number)}")
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             self.list.addItem(item)
+
+    def _moved(self, source: int, target: int) -> None:
+        """Lied per Maus an eine andere Stelle gezogen: Reihenfolge im Textfeld nachziehen."""
+        lines = list(getattr(self, "_order", []))
+        if not self.list.draggable or not 0 <= source < len(lines):
+            return
+        lines.insert(target, lines.pop(source))
+        self.edit.setPlainText("\n".join(lines))
 
     def _pick(self, item) -> None:
         number = item.data(Qt.ItemDataRole.UserRole) if item is not None else None

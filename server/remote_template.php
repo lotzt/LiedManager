@@ -1001,6 +1001,13 @@ function browser_api(string $api): void {
         json_out(['devices' => $list, 'current' => cur_dev()]);
     }
 
+    if ($api === 'plans_last' && $method === 'GET') {
+        // Termine der Bilderfolgen, wie sie das Programm zuletzt gemeldet hat (zum Ansehen, wenn es aus ist)
+        $q = $db->prepare('SELECT state FROM lm_rm_devices WHERE name = ?');
+        $q->execute([cur_dev()]);
+        $state = json_decode((string)$q->fetchColumn(), true);
+        json_out(['plans' => is_array($state) && is_array($state['plans'] ?? null) ? $state['plans'] : []]);
+    }
     if ($api === 'state' && $method === 'GET') {
         $q = $db->prepare('SELECT alive, state FROM lm_rm_devices WHERE name = ?');
         $q->execute([cur_dev()]);

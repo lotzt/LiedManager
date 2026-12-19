@@ -1803,6 +1803,17 @@ def main() -> int:
     panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
     assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
 
+    # Reihenfolge per Maus ziehen (Signal der Liste) und Musik-Leiste
+    first_two = panel.paths()[:2]
+    panel.list.row_moved.emit(0, 1)
+    assert panel.paths()[:2] == first_two[::-1], "Ziehen ändert die Reihenfolge nicht"
+    panel.list.row_moved.emit(0, 1)
+    assert panel.paths()[:2] == first_two
+    panel.set_audio_state(("lied.mp3", 30000, 180000, True))
+    assert not panel.music_bar.isHidden() and panel.music_time.text() == "0:30 / 3:00"
+    panel.set_audio_state(None)
+    assert panel.music_bar.isHidden()
+
     # Bilderfolge für einen Termin: vormerken, am Tag in die Ablage, danach löschen
     from datetime import date as _date, timedelta as _td
     from ui.image_plan_ui import ImagePlanDialog

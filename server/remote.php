@@ -765,7 +765,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       if (!reportsLoaded) { reportsLoaded = true; refreshReports(); }
     }).catch(function (err) {
       var offline = err.status === undefined || err.status === 503 || err.status === 504;
-      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); }
+      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); loadOfflinePlans(); }
     });
   }
   /* Bilder, die hochgeladen wurden, während das Programm nicht lief, warten auf dem Server */
@@ -1002,37 +1002,41 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     Object.keys(data).forEach(function (k) { b.dataset[k] = data[k]; });
     return b;
   }
-  function renderPlans(plans) {
-    var sig = JSON.stringify(plans || []);
+  function renderPlans(plans, stale) {
+    var sig = JSON.stringify(plans || []) + (stale ? 'x' : '');
     if (sig === planSig) { return; }
     planSig = sig;
     var box = $('dateList');
     box.textContent = '';
     box.hidden = !(plans && plans.length);
     if (!plans || !plans.length) { return; }
-    box.appendChild(el('div', 'caption', 'Geplante Termine'));
+    box.appendChild(el('div', 'caption', stale ? 'Geplante Termine (Stand vom letzten Programmstart – Bearbeiten geht nur bei laufendem Programm)' : 'Geplante Termine'));
     plans.forEach(function (p) {
       var card = el('div', 'plancard');
       var head = el('div', 'planhead');
       head.appendChild(el('strong', '', p.label + (p.loaded ? ' · geladen' : '')));
-      var date = el('input');
-      date.type = 'date';
-      date.value = p.date;
-      date.min = todayIso();
-      date.title = 'Termin auf ein anderes Datum legen';
-      date.dataset.planDate = p.date;
-      head.appendChild(date);
-      head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      if (!stale) {
+        var date = el('input');
+        date.type = 'date';
+        date.value = p.date;
+        date.min = todayIso();
+        date.title = 'Termin auf ein anderes Datum legen';
+        date.dataset.planDate = p.date;
+        head.appendChild(date);
+        head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      }
       card.appendChild(head);
       var list = el('ol', 'planfiles');
       (p.files || []).forEach(function (name, i) {
         var li = el('li');
         li.appendChild(el('span', 'fn', name));
-        var tools = el('span', 'ft');
-        tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
-        tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
-        tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
-        li.appendChild(tools);
+        if (!stale) {
+          var tools = el('span', 'ft');
+          tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
+          tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
+          tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
+          li.appendChild(tools);
+        }
         list.appendChild(li);
       });
       card.appendChild(list);
@@ -1373,6 +1377,9 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       });
       box.hidden = false;
     }).catch(function () { planTitlesSig = null; });
+  }
+  function loadOfflinePlans() {
+    request('GET', '/api/plans_last').then(function (r) { renderPlans(r.plans || [], true); }).catch(function () {});
   }
   function loadOfflinePlan() {
     if (Date.now() - offlinePlanAt < 5000) { return; }
@@ -2688,6 +2695,13 @@ function browser_api(string $api): void {
         json_out(['devices' => $list, 'current' => cur_dev()]);
     }
 
+    if ($api === 'plans_last' && $method === 'GET') {
+        // Termine der Bilderfolgen, wie sie das Programm zuletzt gemeldet hat (zum Ansehen, wenn es aus ist)
+        $q = $db->prepare('SELECT state FROM lm_rm_devices WHERE name = ?');
+        $q->execute([cur_dev()]);
+        $state = json_decode((string)$q->fetchColumn(), true);
+        json_out(['plans' => is_array($state) && is_array($state['plans'] ?? null) ? $state['plans'] : []]);
+    }
     if ($api === 'state' && $method === 'GET') {
         $q = $db->prepare('SELECT alive, state FROM lm_rm_devices WHERE name = ?');
         $q->execute([cur_dev()]);

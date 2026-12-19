@@ -4,6 +4,7 @@ Bildwechsel werden kurz überblendet; wer über das letzte Bild hinausblättert,
 
 Die Folge kann auch Musik und Videos enthalten: Beim Weiterklicken auf Musik bleibt das Bild stehen und die Musik beginnt
 (sie läuft beim Bildwechsel weiter); ein Video füllt beim Weiterklicken den Bildschirm und bleibt nach dem Ende stehen."""
+import os
 import time
 from collections import OrderedDict
 
@@ -48,6 +49,7 @@ class GalleryWindow(ImagePresentationWindow):
     """
     close_requested = pyqtSignal()
     index_changed = pyqtSignal(int)      # Nummer des Bildes, das jetzt auf dem Beamer steht
+    audio_state = pyqtSignal(object)     # (Name, Position ms, Länge ms, spielt) – oder None, wenn keine Musik läuft
 
     def __init__(self, paths, start_index: int = 0, target_screen_index: int = 0, main_window=None):
         super().__init__(None, target_screen_index, main_window)
@@ -139,9 +141,37 @@ class GalleryWindow(ImagePresentationWindow):
             self._audio = QMediaPlayer(self)
             self._audio_out = QAudioOutput(self)
             self._audio.setAudioOutput(self._audio_out)
+            self._audio.positionChanged.connect(self._emit_audio_state)
+            self._audio.durationChanged.connect(self._emit_audio_state)
+            self._audio.playbackStateChanged.connect(self._emit_audio_state)
         self._audio.stop()
         self._audio.setSource(QUrl.fromLocalFile(path))
         self._audio.play()
+
+    def _emit_audio_state(self, *_args) -> None:
+        player = self._audio
+        if player is None or player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
+            self.audio_state.emit(None)
+            return
+        playing = player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        self.audio_state.emit((os.path.basename(player.source().toLocalFile()), player.position(), player.duration(), playing))
+
+    def audio_toggle(self) -> None:
+        """Musik anhalten oder fortsetzen."""
+        player = self._audio
+        if player is None:
+            return
+        if player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            player.pause()
+        elif player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
+            player.play()
+
+    def audio_stop(self) -> None:
+        self._stop_audio()
+
+    def audio_seek(self, milliseconds: int) -> None:
+        if self._audio is not None:
+            self._audio.setPosition(max(0, int(milliseconds)))
 
     def _ensure_video(self) -> None:
         if self._video is not None:

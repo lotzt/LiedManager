@@ -2,6 +2,7 @@
 nach dem Termin werden sie samt Kopien gelöscht. Vormerken geht hier im Programm und von der Website (Datum wählen)."""
 import logging
 import os
+import re
 import shutil
 from datetime import date, timedelta
 
@@ -12,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from paths import user_data_dir
 from services import image_plans
+from ui.images_panel import image_paths_from_mime, is_sequence_file
 from ui import theme as t
 
 log = logging.getLogger(__name__)
@@ -178,11 +180,12 @@ class ImagePlanDialog(QDialog):
     def __init__(self, controller: ImagePlanController, parent=None):
         super().__init__(parent)
         self.ctl = controller
+        self.setAcceptDrops(True)                  # Dateien direkt auf das Fenster ziehen (der Programm-Filter ruht bei Dialogen)
         self.setWindowTitle("Bilderfolgen planen")
         self.setMinimumSize(640, 460)
         layout = QVBoxLayout(self)
         hint = QLabel("Bilder, PDFs, Musik und Videos für einen Termin vormerken. Am Tag selbst kommen sie in die Ablage, "
-                      "nach dem Termin werden sie gelöscht.")
+                      "nach dem Termin werden sie gelöscht. Dateien lassen sich auch direkt in dieses Fenster ziehen.")
         hint.setWordWrap(True)
         hint.setStyleSheet(t.hint_style())
         layout.addWidget(hint)
@@ -252,6 +255,34 @@ class ImagePlanDialog(QDialog):
         bottom.addWidget(close_btn)
         layout.addLayout(bottom)
         self._refresh()
+
+    def dragEnterEvent(self, event):
+        if image_paths_from_mime(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if image_paths_from_mime(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        paths = image_paths_from_mime(event.mimeData())
+        if not paths:
+            super().dropEvent(event)
+            return
+        event.acceptProposedAction()
+        files = []
+        for path in paths:
+            if os.path.isdir(path):                       # Ordner: alle passenden Dateien darin, in natürlicher Reihenfolge
+                names = sorted(os.listdir(path), key=lambda n: [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", n)])
+                files += [os.path.join(path, n) for n in names if is_sequence_file(os.path.join(path, n))]
+            else:
+                files.append(path)
+        day = self._day()
+        QTimer.singleShot(0, lambda: (self.ctl.add_files(day, files), self._refresh(day.isoformat())))
 
     def _day(self) -> date:
         d = self.date_edit.date()
