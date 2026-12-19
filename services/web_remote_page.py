@@ -74,10 +74,10 @@ HTML = """<!doctype html>
       <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück">__ICON_PREV__</button>
     </div>
     <nav id="tabs" class="tabs" aria-label="Bereiche">
-      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio">__ICON_SONG__<span>Lied</span></button>
-      <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen">__ICON_IMAGES__<span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
+      <button class="tab on" data-tab="song" title="Alles Wichtige zum Steuern: Lied, Bilder, Pausentimer, Aufnahme, Mischer">__ICON_SONG__<span>Steuern</span></button>
+      <button class="tab" data-tab="prep" title="Vorbereiten: vorgemerkte Lieder, Bilder und Termine, Pausentimer-Text">__ICON_IMAGES__<span>Vorbereiten</span><span id="imgBadge" class="badge" hidden>0</span></button>
       <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult">__ICON_CAMERA__<span>Kamera</span></button>
-      <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden">__ICON_GEAR__<span>Mehr</span></button>
+      <button class="tab" data-tab="more" title="Abgleich, Meldungen, Abmelden">__ICON_GEAR__<span>Mehr</span></button>
     </nav>
     <div class="status">
       <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
@@ -127,6 +127,23 @@ HTML = """<!doctype html>
 
     </div>
 
+    <div id="galleryCard" class="card">
+      <div class="caption">Bilder auf dem Beamer – antippen zeigt das Bild</div>
+      <div id="galleryInfo" class="muted">Keine Bilder</div>
+      <div class="row">
+        <button id="prevBtn" class="pill" title="Vorheriges Bild">__ICON_PREV__<span>Zurück</span></button>
+        <button id="nextBtn" class="pill" title="Nächstes Bild"><span>Weiter</span>__ICON_NEXT__</button>
+        <button id="galleryCloseBtn" class="pill" title="Galerie auf dem Beamer schließen">Schließen</button>
+      </div>
+      <div id="thumbs" class="thumbs"></div>
+      <p id="noImages" class="muted">Noch keine Bilder – unter „Vorbereiten“ ablegen.</p>
+    </div>
+    <div id="pauseQuick" class="card">
+      <div class="pauseHead">
+        <span id="pauseTitle2" class="ptitle2">Pausentimer</span>
+        <button id="pauseBtn2" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play">__ICON_PLAY__</span><span class="i-pause">__ICON_STOP__</span></button>
+      </div>
+    </div>
     <div class="card">
       <div class="caption">Aufnahme</div>
 <div id="recPanel" class="panel">
@@ -138,6 +155,48 @@ HTML = """<!doctype html>
         </div>
         <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled>__ICON_CHECK__</button>
       </div>
+    </div>
+    <div id="atemCard" class="card" hidden>
+      <div class="caption">ATEM-Mischer schalten</div>
+      <div class="row">
+        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
+        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
+        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-camera" class="tabpage" hidden>
+    <div id="cams" class="card">
+      <div class="caption">Kameras</div>
+      <div id="camList"></div>
+      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
+    </div>
+    <div id="mixerCard" class="card" hidden>
+      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
+      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
+      <div id="mixerList"></div>
+      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
+    </div>
+  </section>
+
+  <section id="tab-prep" class="tabpage" hidden>
+    <div class="card nopad">
+    <section id="planPanel" class="pause">
+      <div class="pauseHead">
+        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
+        <span id="planCount" class="chip" hidden></span>
+        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen">__ICON_DOWN__</button>
+      </div>
+      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
+                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
+                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
+      <ul id="planSuggest" class="list suggest" hidden></ul>
+      <ol id="planList" class="planlist" hidden></ol>
+      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
+        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
+        zeigt alle Nummern damit zur Auswahl.</p>
+    </section>
     </div>
     <div class="card nopad">
     <section id="pausePanel" class="pause">
@@ -153,44 +212,8 @@ HTML = """<!doctype html>
       <p id="pauseOffline" class="muted" hidden></p>
     </section>
     </div>
-  </section>
-
-  <section id="tab-camera" class="tabpage" hidden>
-    <div id="cams" class="card">
-      <div class="caption">Kameras</div>
-      <div id="camList"></div>
-      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
-    </div>
-    <div id="atemCard" class="card" hidden>
-      <div class="caption">ATEM-Mischer schalten</div>
-      <div class="row">
-        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
-        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
-        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
-      </div>
-    </div>
-    <div id="mixerCard" class="card" hidden>
-      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
-      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
-      <div id="mixerList"></div>
-      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
-    </div>
-  </section>
-
-  <section id="tab-images" class="tabpage" hidden>
     <div class="card">
-      <div class="caption">Beamer-Galerie</div>
-      <div id="galleryInfo" class="muted">Keine Bilder</div>
-      <div class="row">
-        <button id="prevBtn" class="pill" title="Vorheriges Bild">__ICON_PREV__<span>Zurück</span></button>
-        <button id="nextBtn" class="pill" title="Nächstes Bild"><span>Weiter</span>__ICON_NEXT__</button>
-        <button id="galleryCloseBtn" class="pill" title="Galerie auf dem Beamer schließen">Schließen</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="caption">Abgelegte Bilder – antippen zeigt auf dem Beamer</div>
-      <div id="thumbs" class="thumbs"></div>
-      <p id="noImages" class="muted">Noch keine Bilder. Lade welche vom Handy hoch.</p>
+      <div class="caption">Bilder, PDFs, Musik und Videos ablegen</div>
       <div id="dateList" class="datelist" hidden></div>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
@@ -210,23 +233,6 @@ HTML = """<!doctype html>
   </section>
 
   <section id="tab-more" class="tabpage" hidden>
-    <div class="card nopad">
-    <section id="planPanel" class="pause closed">
-      <div class="pauseHead">
-        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
-        <span id="planCount" class="chip" hidden></span>
-        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen">__ICON_DOWN__</button>
-      </div>
-      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
-                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
-                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
-      <ul id="planSuggest" class="list suggest" hidden></ul>
-      <ol id="planList" class="planlist" hidden></ol>
-      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
-        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
-        zeigt alle Nummern damit zur Auswahl.</p>
-    </section>
-    </div>
     <div id="reportsCard" class="card" hidden>
       <div class="caption">Gemeldete Probleme</div>
       <div id="reportsList"></div>
@@ -400,7 +406,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
 body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
-body.offline #pauseBtn, body.offline #tab-camera, body.offline #tab-images .card:first-child,
+body.offline #pauseBtn, body.offline #tab-camera, body.offline #galleryCard,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
@@ -526,6 +532,13 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; font-size: var(--fs-small); }
 .qhead strong { flex: 1 1 auto; }
 .qhead input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; width: auto; }
+.ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
+#pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
+#pauseBtn2 .i-pause { display: none; }
+#pauseBtn2.running .i-play { display: none; }
+#pauseBtn2.running .i-pause { display: flex; }
+#pauseBtn2 span { display: flex; }
+body.offline #pauseQuick { opacity: .4; pointer-events: none; }
 .datelist { margin: 10px 0; display: grid; gap: 10px; }
 .plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
@@ -1436,11 +1449,15 @@ JS = r"""(function () {
     if (open) { layoutLines(); }
   }
   function renderPause(p) {
-    $('pauseBtn').classList.toggle('running', p.running);
-    $('pauseBtn').title = p.running ? 'Pausentimer beenden' : 'Pausentimer starten';
+    ['pauseBtn', 'pauseBtn2'].forEach(function (id) {
+      $(id).classList.toggle('running', p.running);
+      $(id).title = p.running ? 'Pausentimer beenden' : 'Pausentimer starten';
+    });
     var title = $('pauseTitle');
     title.textContent = p.running && p.seconds_left !== null ? 'noch ' + mmss(p.seconds_left) : 'Pausentimer';
     title.classList.toggle('run', p.running);
+    $('pauseTitle2').textContent = title.textContent;
+    $('pauseTitle2').classList.toggle('run', p.running);
     maxLines = p.max_lines;
     maxTotal = p.max_total || p.max_lines;
     maxChars = p.max_chars;
@@ -1703,8 +1720,10 @@ JS = r"""(function () {
   });
   on('planLines', 'change', function () { sendPlan().catch(function (err) { toast(err.message, true); }); });
   on('pauseChevron', 'click', function () { setPauseOpen(!pauseOpen); });
-  on('pauseBtn', 'click', function () {
-    sendPauseSettings().then(function () { return act('pause_toggle'); }).catch(function (err) { toast(err.message, true); });
+  ['pauseBtn', 'pauseBtn2'].forEach(function (id) {
+    on(id, 'click', function () {
+      sendPauseSettings().then(function () { return act('pause_toggle'); }).catch(function (err) { toast(err.message, true); });
+    });
   });
   on('syncBtn', 'click', function () { actQuiet('sync_now'); });
 
@@ -1712,6 +1731,8 @@ JS = r"""(function () {
   // Tippen auf Knöpfe nicht versehentlich vergrößert.
   window.addEventListener('resize', layoutLines);
 
+  setPauseOpen(true);                    // im Reiter „Vorbereiten“ liegen Ansagen und Lieder gleich offen
+  setPlanOpen(true);
   if (token) { showApp(); } else { showLogin(); }
 })();
 """
