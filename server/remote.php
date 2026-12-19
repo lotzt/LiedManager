@@ -67,7 +67,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1A1817">
 <title>LiedManager – Fernsteuerung</title>
 <meta name="application-name" content="LiedManager">
@@ -103,7 +103,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     </div>
     <nav id="tabs" class="tabs" aria-label="Bereiche">
-      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio">Lied</button>
+      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>Lied</span></button>
       <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="M21 16.5l-5-5-8.5 8"/></svg><span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
       <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.4l1.4-2h6.4l1.4 2H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.4"/></svg><span>Kamera</span></button>
       <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Mehr</span></button>
@@ -220,7 +220,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <div class="caption">Abgelegte Bilder – antippen zeigt auf dem Beamer</div>
       <div id="thumbs" class="thumbs"></div>
       <p id="noImages" class="muted">Noch keine Bilder. Lade welche vom Handy hoch.</p>
-      <div id="planList" class="planlist" hidden></div>
+      <div id="dateList" class="datelist" hidden></div>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
@@ -457,6 +457,7 @@ body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none
 .list .muted { padding: 8px 10px; margin: 0; }
 .searching #songArea { display: none; }
 .track { color: var(--track-name); font-size: var(--fs-small); font-weight: 500; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select { font-size: 16px; }
 input[type=range] {
   -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 20px; margin: 0; padding: 0; border: 0;
   background: transparent; cursor: pointer; --p: 0%;
@@ -550,6 +551,16 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .datefield input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; font: inherit; }
 .planlist { margin: 10px 0; }
 .planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
+.sb { min-width: 32px; height: 32px; border-radius: 16px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; line-height: 1; padding: 0 8px; }
+.datelist { margin: 10px 0; display: grid; gap: 10px; }
+.plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+.planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
+.planhead strong { flex: 1 1 100%; }
+.planhead input { flex: 1; min-width: 0; background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; }
+.planfiles { margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-small); }
+.planfiles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border); }
+.planfiles .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.planfiles .ft { display: flex; gap: 4px; flex: none; }
 .planrow .del2 { width: 30px; height: 30px; border-radius: 15px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; }
 .thumb .kind { position: absolute; left: 6px; top: 5px; font-size: 11px; color: var(--text); background: rgba(26,24,23,.78); border-radius: 8px; padding: 1px 7px; }
 .thumb .mv { position: absolute; bottom: 4px; width: 30px; height: 26px; padding: 0; font-size: 20px; line-height: 22px; color: var(--text); background: rgba(26,24,23,.82); border: 1px solid var(--border); border-radius: 13px; }
@@ -937,24 +948,52 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     chip.textContent = (running ? 'Aufnahme ' : 'Pause ') + mmss(rec.seconds);
   }
 
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function smallBtn(text, title, data) {
+    var b = el('button', 'sb', text);
+    b.type = 'button';
+    b.title = title;
+    Object.keys(data).forEach(function (k) { b.dataset[k] = data[k]; });
+    return b;
+  }
   function renderPlans(plans) {
     var sig = JSON.stringify(plans || []);
     if (sig === planSig) { return; }
     planSig = sig;
-    var box = $('planList');
+    var box = $('dateList');
     box.textContent = '';
     box.hidden = !(plans && plans.length);
     if (!plans || !plans.length) { return; }
-    box.appendChild(el('div', 'caption', 'Für Termine vorgemerkt'));
+    box.appendChild(el('div', 'caption', 'Geplante Termine'));
     plans.forEach(function (p) {
-      var row = el('div', 'planrow');
-      row.appendChild(el('span', '', p.label + (p.loaded ? ' · geladen' : '')));
-      var del = el('button', 'del2', '×');
-      del.type = 'button';
-      del.title = 'Vormerkung löschen';
-      del.dataset.plan = p.date;
-      row.appendChild(del);
-      box.appendChild(row);
+      var card = el('div', 'plancard');
+      var head = el('div', 'planhead');
+      head.appendChild(el('strong', '', p.label + (p.loaded ? ' · geladen' : '')));
+      var date = el('input');
+      date.type = 'date';
+      date.value = p.date;
+      date.min = todayIso();
+      date.title = 'Termin auf ein anderes Datum legen';
+      date.dataset.planDate = p.date;
+      head.appendChild(date);
+      head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      card.appendChild(head);
+      var list = el('ol', 'planfiles');
+      (p.files || []).forEach(function (name, i) {
+        var li = el('li');
+        li.appendChild(el('span', 'fn', name));
+        var tools = el('span', 'ft');
+        tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
+        tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
+        tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
+        li.appendChild(tools);
+        list.appendChild(li);
+      });
+      card.appendChild(list);
+      box.appendChild(card);
     });
   }
   function mvButton(i, dir) {
@@ -1522,9 +1561,20 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     var tile = e.target.closest('.thumb');
     if (tile) { actQuiet('images_open', { index: Number(tile.dataset.index) }); }
   });
-  on('planList', 'click', function (e) {
-    var del = e.target.closest('button[data-plan]');
-    if (del && window.confirm('Diese Vormerkung samt Dateien löschen?')) { actQuiet('plans_remove', { date: del.dataset.plan }); }
+  on('dateList', 'click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) { return; }
+    if (b.dataset.plan) {
+      if (window.confirm('Diesen Termin samt Dateien löschen?')) { actQuiet('plans_remove', { date: b.dataset.plan }); }
+    } else if (b.dataset.pf) {
+      actQuiet('plans_move_file', { date: b.dataset.pf, index: Number(b.dataset.i), dir: Number(b.dataset.dir) });
+    } else if (b.dataset.pfdel) {
+      if (window.confirm('Diese Datei aus dem Termin entfernen?')) { actQuiet('plans_remove_file', { date: b.dataset.pfdel, index: Number(b.dataset.i) }); }
+    }
+  });
+  on('dateList', 'change', function (e) {
+    var d = e.target.closest('input[data-plan-date]');
+    if (d && d.value) { actQuiet('plans_date', { date: d.dataset.planDate, to: d.value }); }
   });
   on('clearBtn', 'click', function () {
     if (window.confirm('Alle abgelegten Bilder entfernen?')) { actQuiet('images_clear'); }

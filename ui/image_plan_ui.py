@@ -29,6 +29,17 @@ def _folder_for(day: date):
     return user_data_dir() / FOLDER_NAME / day.isoformat()
 
 
+def _unique_target(folder, source: str):
+    """Zielpfad im Ordner; gibt es den Namen schon (mit anderem Inhalt), wird „name (2)“ daraus."""
+    target = folder / os.path.basename(source)
+    stem, ext = os.path.splitext(target.name)
+    number = 1
+    while target.exists() and not os.path.samefile(source, target):
+        number += 1
+        target = folder / f"{stem} ({number}){ext}"
+    return target
+
+
 class ImagePlanController(QObject):
     """Verwaltet die vorgemerkten Folgen: anlegen, am Tag laden, nach dem Tag löschen."""
     changed = pyqtSignal()
@@ -51,12 +62,7 @@ class ImagePlanController(QObject):
         for source in paths:
             if not os.path.isfile(source):
                 continue
-            target = folder / os.path.basename(source)
-            stem, ext = os.path.splitext(target.name)
-            number = 1
-            while target.exists() and not os.path.samefile(source, target):
-                number += 1
-                target = folder / f"{stem} ({number}){ext}"
+            target = _unique_target(folder, source)
             if not target.exists():
                 shutil.copy2(source, target)
             copied.append(str(target))
@@ -70,6 +76,65 @@ class ImagePlanController(QObject):
         self.plans = [e for e in self.plans if e["date"] != day_key]
         shutil.rmtree(_folder_for(date.fromisoformat(day_key)), ignore_errors=True)
         self._save()
+
+    # --- bearbeiten --------------------------------------------------------------------------------------------------
+    def _unload(self, folder, paths=()) -> None:
+        """Nimmt Dateien dieses Termins (auch daraus entstandene PDF-Seiten) wieder aus der Ablage."""
+        panel = self.window.images_panel
+        prefix = str(folder) + os.sep
+        for path in [p for p in panel.paths() if p in paths or p.startswith(prefix)]:
+            if path in panel.paths():
+                panel.remove_row(panel.paths().index(path))
+
+    def remove_file(self, day_key: str, index: int) -> bool:
+        entry = image_plans.find(self.plans, day_key)
+        if entry is None or not 0 <= index < len(entry["paths"]):
+            return False
+        folder = _folder_for(date.fromisoformat(day_key))
+        path = entry["paths"][index]
+        self._unload(folder, [path])
+        image_plans.remove_file(self.plans, day_key, index)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        if image_plans.find(self.plans, day_key) is None:
+            shutil.rmtree(folder, ignore_errors=True)
+        self._save()
+        return True
+
+    def move_file(self, day_key: str, index: int, delta: int) -> bool:
+        if not image_plans.move_file(self.plans, day_key, index, delta):
+            return False
+        self._save()
+        return True
+
+    def reschedule(self, day_key: str, new_day: date) -> bool:
+        """Verschiebt einen Termin auf einen anderen Tag (die Dateien ziehen in den neuen Ordner um)."""
+        entry = image_plans.find(self.plans, day_key)
+        new_key = new_day.isoformat()
+        if entry is None or new_key == day_key or new_day < date.today():
+            return False
+        old_folder = _folder_for(date.fromisoformat(day_key))
+        self._unload(old_folder, entry["paths"])
+        new_folder = _folder_for(new_day)
+        new_folder.mkdir(parents=True, exist_ok=True)
+        moved = []
+        for source in entry["paths"]:
+            if not os.path.isfile(source):
+                continue
+            target = _unique_target(new_folder, source)
+            try:
+                shutil.move(source, target)
+            except OSError:
+                log.warning("Datei konnte nicht verschoben werden: %s", source, exc_info=True)
+                continue
+            moved.append(str(target))
+        image_plans.reschedule(self.plans, day_key, new_key, moved)
+        shutil.rmtree(old_folder, ignore_errors=True)
+        self._save()
+        QTimer.singleShot(0, self.tick)
+        return True
 
     def _save(self) -> None:
         try:
@@ -106,19 +171,24 @@ class ImagePlanController(QObject):
 
 
 class ImagePlanDialog(QDialog):
+    """Liste aller vorgemerkten Termine: Datei-Inhalt ansehen, Reihenfolge ändern, Dateien entfernen, Termin verschieben."""
+    FILTER = ("Bilder, PDF, Musik, Videos (*.pdf *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
+              "*.wav *.ogg *.opus *.flac *.mp4 *.mov *.m4v *.webm *.mkv *.avi);;Alle Dateien (*)")
+
     def __init__(self, controller: ImagePlanController, parent=None):
         super().__init__(parent)
         self.ctl = controller
         self.setWindowTitle("Bilderfolgen planen")
-        self.setMinimumWidth(480)
+        self.setMinimumSize(640, 460)
         layout = QVBoxLayout(self)
-        hint = QLabel("Bilder, Musik und Videos für einen Termin vormerken. Am Tag selbst kommen sie in die Ablage, "
+        hint = QLabel("Bilder, PDFs, Musik und Videos für einen Termin vormerken. Am Tag selbst kommen sie in die Ablage, "
                       "nach dem Termin werden sie gelöscht.")
         hint.setWordWrap(True)
         hint.setStyleSheet(t.hint_style())
         layout.addWidget(hint)
+
         row = QHBoxLayout()
-        row.addWidget(QLabel("Termin:"))
+        row.addWidget(QLabel("Datum:"))
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("dddd, dd.MM.yyyy")
@@ -126,30 +196,59 @@ class ImagePlanDialog(QDialog):
         sunday = today + timedelta(days=(6 - today.weekday()) % 7)      # nächster Sonntag (heute, wenn Sonntag)
         self.date_edit.setDate(QDate(sunday.year, sunday.month, sunday.day))
         row.addWidget(self.date_edit, 1)
-        layout.addLayout(row)
-        buttons = QHBoxLayout()
         add_btn = QPushButton("Dateien hinzufügen …")
+        add_btn.setToolTip("Fügt Dateien für das gewählte Datum hinzu")
         add_btn.clicked.connect(self._add_files)
         take_btn = QPushButton("Aktuelle Ablage vormerken")
-        take_btn.setToolTip("Legt die Dateien, die jetzt in der Ablage liegen, für den Termin zurück")
+        take_btn.setToolTip("Legt die Dateien, die jetzt in der Ablage liegen, für das gewählte Datum zurück")
         take_btn.clicked.connect(self._take_current)
-        buttons.addWidget(add_btn)
-        buttons.addWidget(take_btn)
-        layout.addLayout(buttons)
-        layout.addWidget(QLabel("Vorgemerkt:"))
+        row.addWidget(add_btn)
+        row.addWidget(take_btn)
+        layout.addLayout(row)
+
+        columns = QHBoxLayout()
+        left = QVBoxLayout()
+        left.addWidget(QLabel("Termine:"))
         self.list = QListWidget()
-        self.list.setMinimumHeight(140)
-        layout.addWidget(self.list, 1)
-        bottom = QHBoxLayout()
-        load_btn = QPushButton("Jetzt in die Ablage laden")
+        self.list.currentRowChanged.connect(self._on_plan_selected)
+        left.addWidget(self.list, 1)
+        plan_buttons = QHBoxLayout()
+        move_btn = QPushButton("Auf Datum verschieben")
+        move_btn.setToolTip("Legt den gewählten Termin auf das oben eingestellte Datum")
+        move_btn.clicked.connect(self._reschedule)
+        load_btn = QPushButton("Jetzt laden")
+        load_btn.setToolTip("Legt die Dateien des gewählten Termins sofort in die Ablage")
         load_btn.clicked.connect(self._load_now)
-        del_btn = QPushButton("Vormerkung löschen")
+        del_btn = QPushButton("Termin löschen")
         del_btn.clicked.connect(self._delete)
+        for button in (move_btn, load_btn, del_btn):
+            plan_buttons.addWidget(button)
+        left.addLayout(plan_buttons)
+        columns.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        right.addWidget(QLabel("Dateien des Termins:"))
+        self.files = QListWidget()
+        right.addWidget(self.files, 1)
+        file_buttons = QHBoxLayout()
+        up_btn = QPushButton("▲")
+        up_btn.setToolTip("Eine Stelle nach oben")
+        up_btn.clicked.connect(lambda: self._move_file(-1))
+        down_btn = QPushButton("▼")
+        down_btn.setToolTip("Eine Stelle nach unten")
+        down_btn.clicked.connect(lambda: self._move_file(1))
+        remove_btn = QPushButton("Datei entfernen")
+        remove_btn.clicked.connect(self._remove_file)
+        for button in (up_btn, down_btn, remove_btn):
+            file_buttons.addWidget(button)
+        right.addLayout(file_buttons)
+        columns.addLayout(right, 1)
+        layout.addLayout(columns, 1)
+
+        bottom = QHBoxLayout()
+        bottom.addStretch(1)
         close_btn = QPushButton("Schließen")
         close_btn.clicked.connect(self.accept)
-        bottom.addWidget(load_btn)
-        bottom.addWidget(del_btn)
-        bottom.addStretch(1)
         bottom.addWidget(close_btn)
         layout.addLayout(bottom)
         self._refresh()
@@ -158,42 +257,94 @@ class ImagePlanDialog(QDialog):
         d = self.date_edit.date()
         return date(d.year(), d.month(), d.day())
 
-    def _refresh(self) -> None:
-        self.list.clear()
-        today = date.today()
-        for entry in self.ctl.plans:
-            self.list.addItem(image_plans.label(entry, today))
-        if not self.ctl.plans:
-            self.list.addItem("Noch nichts vorgemerkt.")
-
     def _selected(self):
         row = self.list.currentRow()
         return self.ctl.plans[row] if 0 <= row < len(self.ctl.plans) else None
 
+    def _refresh(self, select_key: str = None) -> None:
+        """Baut beide Listen neu auf und behält den gewählten Termin (oder wählt ``select_key``)."""
+        keep = select_key or (self._selected() or {}).get("date")
+        self.list.blockSignals(True)
+        self.list.clear()
+        today = date.today()
+        row = 0
+        for number, entry in enumerate(self.ctl.plans):
+            self.list.addItem(image_plans.label(entry, today))
+            if entry["date"] == keep:
+                row = number
+        if self.ctl.plans:
+            self.list.setCurrentRow(row)
+        self.list.blockSignals(False)
+        self._fill_files()
+
+    def _fill_files(self, keep_row: int = None) -> None:
+        self.files.clear()
+        entry = self._selected()
+        if entry is None:
+            self.files.addItem("Noch nichts vorgemerkt.")
+            return
+        for number, path in enumerate(entry["paths"], 1):
+            self.files.addItem(f"{number}. {os.path.basename(path)}")
+        if keep_row is not None and self.files.count():
+            self.files.setCurrentRow(max(0, min(keep_row, self.files.count() - 1)))
+
+    def _on_plan_selected(self, _row: int) -> None:
+        entry = self._selected()
+        if entry is not None:
+            day = date.fromisoformat(entry["date"])
+            self.date_edit.setDate(QDate(day.year, day.month, day.day))
+        self._fill_files()
+
     def _add_files(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "Dateien für den Termin", "",
-                                                "Bilder, PDF, Musik, Videos (*.pdf *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
-                                                "*.wav *.ogg *.opus *.flac *.mp4 *.mov *.m4v *.webm *.mkv *.avi);;Alle Dateien (*)")
+        paths, _ = QFileDialog.getOpenFileNames(self, "Dateien für den Termin", "", self.FILTER)
         if paths:
-            self.ctl.add_files(self._day(), paths)
-            self._refresh()
+            day = self._day()
+            self.ctl.add_files(day, paths)
+            self._refresh(day.isoformat())
 
     def _take_current(self) -> None:
         paths = self.ctl.window.images_panel.paths()
         if not paths:
             QMessageBox.information(self, "Bilderfolgen", "Die Ablage ist leer.")
             return
-        self.ctl.add_files(self._day(), paths)
-        self._refresh()
+        day = self._day()
+        self.ctl.add_files(day, paths)
+        self._refresh(day.isoformat())
 
     def _load_now(self) -> None:
         entry = self._selected()
         if entry is not None:
             self.ctl.window.add_images([p for p in entry["paths"] if os.path.isfile(p)])
 
+    def _reschedule(self) -> None:
+        entry = self._selected()
+        if entry is None:
+            return
+        new_day = self._day()
+        if new_day < date.today():
+            QMessageBox.information(self, "Bilderfolgen", "Das Datum liegt in der Vergangenheit.")
+            return
+        if new_day.isoformat() != entry["date"]:
+            self.ctl.reschedule(entry["date"], new_day)
+            self._refresh(new_day.isoformat())
+
     def _delete(self) -> None:
         entry = self._selected()
-        if entry is not None and QMessageBox.question(self, "Bilderfolgen", f"Vormerkung für den {entry['date']} löschen?") \
+        if entry is not None and QMessageBox.question(self, "Bilderfolgen", f"Termin am {entry['date']} samt Dateien löschen?") \
                 == QMessageBox.StandardButton.Yes:
             self.ctl.remove(entry["date"])
             self._refresh()
+
+    def _move_file(self, delta: int) -> None:
+        entry, row = self._selected(), self.files.currentRow()
+        if entry is not None and row >= 0 and self.ctl.move_file(entry["date"], row, delta):
+            self._fill_files(row + delta)
+
+    def _remove_file(self) -> None:
+        entry, row = self._selected(), self.files.currentRow()
+        if entry is None or row < 0:
+            return
+        key = entry["date"]
+        self.ctl.remove_file(key, row)
+        self._refresh(key)
+        self._fill_files(row)

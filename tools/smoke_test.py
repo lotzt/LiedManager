@@ -1817,6 +1817,16 @@ def main() -> int:
     plans_ctl.tick(event_day + _td(days=1))
     assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
 
+    # Termin bearbeiten: Datei entfernen/verschieben, Datum ändern
+    plans_ctl.add_files(event_day, [str(folder / "bild1.png"), str(folder / "bild2.png")])
+    assert plans_ctl.move_file(event_day.isoformat(), 1, -1)
+    later_day = event_day + _td(days=7)
+    assert plans_ctl.reschedule(event_day.isoformat(), later_day) and plans_ctl.plans[0]["date"] == later_day.isoformat()
+    assert all(os.path.isfile(p) for p in plans_ctl.plans[0]["paths"]), "Dateien sind beim Verschieben des Termins verloren gegangen"
+    assert plans_ctl.remove_file(later_day.isoformat(), 0) and len(plans_ctl.plans[0]["paths"]) == 1
+    plans_ctl.remove(later_day.isoformat())
+    assert plans_ctl.plans == []
+
     # PDF: jede Seite wird ein Bild in der Ablage
     from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter
     with tempfile.TemporaryDirectory() as pdf_dir:

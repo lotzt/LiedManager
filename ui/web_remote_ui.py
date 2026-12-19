@@ -8,6 +8,7 @@ Die Verbindung arbeitet in eigenen Threads. Alles, was das Programm berührt, l�
 nur dort angefasst werden). Die Aktionen rufen dieselben Funktionen auf wie die Knöpfe im Programm.
 """
 import hashlib
+from datetime import date
 import logging
 import os
 import threading
@@ -380,8 +381,8 @@ class RemoteController(QObject):
             "plan": {"songs": songplan.get()},
             "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10],
                                   "kind": media_kinds.kind_of(p) or "image"} for p in paths]},
-            "plans": [{"date": e["date"], "count": len(e["paths"]), "loaded": e["loaded"], "label": image_plans.label(e)}
-                      for e in w.image_plans.plans],
+            "plans": [{"date": e["date"], "count": len(e["paths"]), "loaded": e["loaded"], "label": image_plans.label(e),
+                       "files": [os.path.basename(p) for p in e["paths"]]} for e in w.image_plans.plans],
             "gallery": ({"index": gallery.current_index, "count": gallery.image_count} if gallery is not None else None),
             "cameras": cameras,
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
@@ -483,6 +484,35 @@ class RemoteController(QObject):
         if not any(e["date"] == day for e in self.window.image_plans.plans):
             raise RemoteError("Diese Vormerkung gibt es nicht mehr.", 409)
         self.window.image_plans.remove(day)
+        return {"ok": True}
+
+    def _plan_entry(self, args: dict) -> dict:
+        day = str(args.get("date", ""))[:10]
+        entry = image_plans.find(self.window.image_plans.plans, day)
+        if entry is None:
+            raise RemoteError("Diese Vormerkung gibt es nicht mehr.", 409)
+        return entry
+
+    def _act_plans_remove_file(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        self.window.image_plans.remove_file(entry["date"], self._number(args, "index", 0, len(entry["paths"]) - 1))
+        return {"ok": True}
+
+    def _act_plans_move_file(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        self.window.image_plans.move_file(entry["date"], self._number(args, "index", 0, len(entry["paths"]) - 1),
+                                          1 if self._number(args, "dir", -1, 1) > 0 else -1)
+        return {"ok": True}
+
+    def _act_plans_date(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        try:
+            new_day = date.fromisoformat(str(args.get("to", ""))[:10])
+        except ValueError:
+            raise RemoteError("Das Datum ist ungültig.", 400)
+        if new_day < date.today():
+            raise RemoteError("Das Datum liegt in der Vergangenheit.", 400)
+        self.window.image_plans.reschedule(entry["date"], new_day)
         return {"ok": True}
 
     def _act_images_move(self, args: dict) -> dict:
