@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QMimeData, QPoint, Qt
-from PyQt6.QtGui import QColor, QDrag, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QApplication, QListWidget
+from PyQt6.QtGui import QColor, QDrag, QPainter, QPen
+from PyQt6.QtWidgets import QApplication
 
 ROW_MIME = "application/x-liedmanager-row"
 
