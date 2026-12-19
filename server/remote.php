@@ -552,6 +552,10 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .planlist { margin: 10px 0; }
 .planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
 .sb { min-width: 32px; height: 32px; border-radius: 16px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; line-height: 1; padding: 0 8px; }
+.queued { display: block; }
+.qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; font-size: var(--fs-small); }
+.qhead strong { flex: 1 1 auto; }
+.qhead input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; width: auto; }
 .datelist { margin: 10px 0; display: grid; gap: 10px; }
 .plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
@@ -810,6 +814,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   }
   var queueSig = '', queueUrls = [];
+  function queueParts(name) {
+    var m = /^@(\d{4}-\d{2}-\d{2})@(.*)$/.exec(name);
+    return m ? { day: m[1], plain: m[2] } : { day: '', plain: name };
+  }
+  function dayLabel(iso) {
+    var d = new Date(iso + 'T12:00:00');
+    return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+  }
   function renderQueue(items) {
     var sig = JSON.stringify(items || []);
     if (sig === queueSig) { return; }
@@ -819,25 +831,56 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     var box = $('queueThumbs');
     box.textContent = '';
     box.hidden = !(items && items.length);
+    var groups = {};
     (items || []).forEach(function (it) {
-      var tile = el('div', 'thumb');
-      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
-      var img = el('img');
-      img.alt = it.name;
-      var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi)$/i.test(it.name);
-      tile.appendChild(isMedia ? el('div', 'mediaTxt', it.name) : img);
-      var del = el('button', 'del', '×');
-      del.type = 'button';
-      del.title = 'Dieses Bild nicht mehr vormerken';
-      del.dataset.qdel = String(it.id);
-      tile.appendChild(del);
-      box.appendChild(tile);
-      if (isMedia) { return; }
-      request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
-        var url = URL.createObjectURL(blob);
-        queueUrls.push(url);
-        img.src = url;
-      }).catch(function () {});
+      var day = queueParts(it.name).day;
+      (groups[day] = groups[day] || []).push(it);
+    });
+    Object.keys(groups).sort().forEach(function (day) {     // „sofort“ (leer) zuerst, dann nach Datum
+      var group = groups[day];
+      var head = el('div', 'qhead');
+      head.appendChild(el('strong', '', day ? 'Für ' + dayLabel(day) : 'Sofort in die Ablage'));
+      head.appendChild(el('span', 'muted', group.length + (group.length === 1 ? ' Datei' : ' Dateien')));
+      var date = el('input');
+      date.type = 'date';
+      date.value = day;
+      date.title = day ? 'Termin dieser Dateien ändern (leeren: sofort in die Ablage)' : 'Diesen Dateien einen Termin geben';
+      date.dataset.qdate = day;
+      head.appendChild(date);
+      box.appendChild(head);
+      var grid = el('div', 'thumbs');
+      group.forEach(function (it, i) {
+        var plain = queueParts(it.name).plain;
+        var tile = el('div', 'thumb');
+        tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
+        var img = el('img');
+        img.alt = plain;
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf)$/i.test(plain);
+        tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
+        var del = el('button', 'del', '×');
+        del.type = 'button';
+        del.title = 'Dieses Bild nicht mehr vormerken';
+        del.dataset.qdel = String(it.id);
+        tile.appendChild(del);
+        tile.appendChild(el('span', 'no', String(i + 1)));
+        [-1, 1].forEach(function (dir) {
+          if ((dir < 0 && i === 0) || (dir > 0 && i === group.length - 1)) { return; }
+          var mv = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+          mv.type = 'button';
+          mv.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+          mv.dataset.qmv = String(it.id);
+          mv.dataset.dir = String(dir);
+          tile.appendChild(mv);
+        });
+        grid.appendChild(tile);
+        if (isMedia) { return; }
+        request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          queueUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      });
+      box.appendChild(grid);
     });
   }
   function refreshQueue() {
@@ -1599,13 +1642,26 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     if (thumb) { openViewer(thumb.querySelector('img').src); }
   });
   on('queueThumbs', 'click', function (e) {
+    var mv = e.target.closest('button[data-qmv]');
+    if (mv) {
+      request('POST', '/api/inbox_move', { id: Number(mv.dataset.qmv), dir: Number(mv.dataset.dir) }).then(function () { refreshQueue(); })
+        .catch(function (err) { toast(err.message, true); });
+      return;
+    }
     var del = e.target.closest('button[data-qdel]');
     if (!del) {
       var thumb = e.target.closest('.thumb');
-      if (thumb) { openViewer(thumb.querySelector('img').src); }
+      var shown = thumb && thumb.querySelector('img');
+      if (shown && shown.src) { openViewer(shown.src); }
       return;
     }
     request('POST', '/api/inbox_remove', { id: Number(del.dataset.qdel) }).then(function () { refreshQueue(); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+  on('queueThumbs', 'change', function (e) {
+    var d = e.target.closest('input[data-qdate]');
+    if (!d) { return; }
+    request('POST', '/api/inbox_date', { from: d.dataset.qdate, to: d.value }).then(function () { refreshQueue(); })
       .catch(function (err) { toast(err.message, true); });
   });
   on('upload', 'change', function () {
@@ -1836,6 +1892,11 @@ function db(): PDO {
         create_inbox($db);                  // Update von einer älteren remote.php
     }
     try {
+        $db->query('SELECT pos FROM lm_rm_inbox LIMIT 1');
+    } catch (PDOException $e) {
+        $db->exec('ALTER TABLE lm_rm_inbox ADD COLUMN pos BIGINT NOT NULL DEFAULT 0');   // Update: Reihenfolge der Vorgemerkten
+    }
+    try {
         $db->query('SELECT dev FROM lm_rm_jobs LIMIT 1');
     } catch (PDOException $e) {
         create_devices($db);                // Update: mehrere Computer
@@ -2028,6 +2089,11 @@ function store_report(PDO $db, array $in): void {
     $db->exec('DELETE FROM lm_rm_reports WHERE id <= (SELECT m FROM (SELECT MAX(id) - ' . REPORT_MAX . ' AS m FROM lm_rm_reports) x)');
 }
 
+/** Termin eines vorgemerkten Namens („@2026-12-20@film.mp4“ → „2026-12-20“, sonst leer). */
+function inbox_day(string $name): string {
+    return preg_match('/^@(\d{4}-\d{2}-\d{2})@/', $name, $m) ? $m[1] : '';
+}
+
 function inbox_pending(PDO $db): int {
     $q = $db->prepare('SELECT COUNT(*) FROM lm_rm_inbox WHERE dev = ?');
     $q->execute([cur_dev()]);
@@ -2078,6 +2144,7 @@ function queue_upload(PDO $db, string $name, string $data): void {
             . 'damit die vorgemerkten Bilder abgeholt werden.');
     }
     $db->prepare('INSERT INTO lm_rm_inbox (created, name, body, dev) VALUES (?, ?, ?, ?)')->execute([time(), $name, $data, cur_dev()]);
+    $db->prepare('UPDATE lm_rm_inbox SET pos = id WHERE id = ?')->execute([(int)$db->lastInsertId()]);
     json_out(['queued' => true, 'added' => 0, 'failed' => 0, 'pending' => inbox_pending($db)], 202);
 }
 
@@ -2677,7 +2744,7 @@ function browser_api(string $api): void {
 
     if ($api === 'inbox' && $method === 'GET') {
         // vorgemerkte Bilder (Programm war aus): Anzahl und Liste für die Vorschau auf der Website
-        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY id');
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
         $q->execute([cur_dev()]);
         $items = array_map(function ($row) { return ['id' => (int)$row['id'], 'name' => (string)$row['name']]; },
             $q->fetchAll(PDO::FETCH_ASSOC));
@@ -2708,6 +2775,62 @@ function browser_api(string $api): void {
         $args = json_decode(read_body(MAX_JSON), true);
         $db->prepare('DELETE FROM lm_rm_inbox WHERE id = ? AND dev = ?')
             ->execute([(int)(is_array($args) ? ($args['id'] ?? 0) : 0), cur_dev()]);
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_move' && $method === 'POST') {
+        // Reihenfolge innerhalb eines Termins (oder der Sofort-Dateien) ändern: Nachbar mit gleichem Termin tauschen
+        $args = json_decode(read_body(MAX_JSON), true);
+        $id = (int)(is_array($args) ? ($args['id'] ?? 0) : 0);
+        $dir = (is_array($args) && (int)($args['dir'] ?? 0) > 0) ? 1 : -1;
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
+        $q->execute([cur_dev()]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        $at = -1;
+        foreach ($rows as $i => $row) {
+            if ((int)$row['id'] === $id) {
+                $at = $i;
+            }
+        }
+        if ($at >= 0) {
+            $day = inbox_day((string)$rows[$at]['name']);
+            for ($j = $at + $dir; $j >= 0 && $j < count($rows); $j += $dir) {
+                if (inbox_day((string)$rows[$j]['name']) === $day) {
+                    $tmp = $rows[$at];
+                    $rows[$at] = $rows[$j];
+                    $rows[$j] = $tmp;
+                    $set = $db->prepare('UPDATE lm_rm_inbox SET pos = ? WHERE id = ? AND dev = ?');
+                    foreach ($rows as $i => $row) {
+                        $set->execute([$i + 1, (int)$row['id'], cur_dev()]);
+                    }
+                    break;
+                }
+            }
+        }
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_date' && $method === 'POST') {
+        // Termin aller Dateien einer Gruppe ändern (leer = sofort in die Ablage)
+        $args = json_decode(read_body(MAX_JSON), true);
+        $from = is_array($args) ? (string)($args['from'] ?? '') : '';
+        $to = is_array($args) ? (string)($args['to'] ?? '') : '';
+        if (($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) || ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to))) {
+            fail(400, 'Ungültiges Datum.');
+        }
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ?');
+        $q->execute([cur_dev()]);
+        $set = $db->prepare('UPDATE lm_rm_inbox SET name = ? WHERE id = ? AND dev = ?');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $name = (string)$row['name'];
+            if (inbox_day($name) !== $from) {
+                continue;
+            }
+            $plain = $from === '' ? $name : substr($name, 12);        // „@JJJJ-MM-TT@“ sind 12 Zeichen
+            $new = ($to === '' ? '' : '@' . $to . '@') . $plain;
+            if (strlen($new) > 80) {
+                $new = ($to === '' ? '' : '@' . $to . '@') . substr($plain, -(80 - ($to === '' ? 0 : 12)));
+            }
+            $set->execute([$new, (int)$row['id'], cur_dev()]);
+        }
         json_out(['pending' => inbox_pending($db)]);
     }
     if ($api === 'pause' && $method === 'GET') {
@@ -2881,7 +3004,7 @@ function app_api(): void {
     }
 
     if ($action === 'inbox_get') {
-        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY id LIMIT 1');
+        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id LIMIT 1');
         $q->execute([cur_dev()]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         json_out(['item' => $row ? ['id' => (int)$row['id'], 'name' => $row['name'],

@@ -522,6 +522,10 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .planlist { margin: 10px 0; }
 .planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
 .sb { min-width: 32px; height: 32px; border-radius: 16px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; line-height: 1; padding: 0 8px; }
+.queued { display: block; }
+.qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; font-size: var(--fs-small); }
+.qhead strong { flex: 1 1 auto; }
+.qhead input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; width: auto; }
 .datelist { margin: 10px 0; display: grid; gap: 10px; }
 .plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
@@ -779,6 +783,14 @@ JS = r"""(function () {
     }).catch(function () {});
   }
   var queueSig = '', queueUrls = [];
+  function queueParts(name) {
+    var m = /^@(\d{4}-\d{2}-\d{2})@(.*)$/.exec(name);
+    return m ? { day: m[1], plain: m[2] } : { day: '', plain: name };
+  }
+  function dayLabel(iso) {
+    var d = new Date(iso + 'T12:00:00');
+    return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+  }
   function renderQueue(items) {
     var sig = JSON.stringify(items || []);
     if (sig === queueSig) { return; }
@@ -788,25 +800,56 @@ JS = r"""(function () {
     var box = $('queueThumbs');
     box.textContent = '';
     box.hidden = !(items && items.length);
+    var groups = {};
     (items || []).forEach(function (it) {
-      var tile = el('div', 'thumb');
-      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
-      var img = el('img');
-      img.alt = it.name;
-      var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi)$/i.test(it.name);
-      tile.appendChild(isMedia ? el('div', 'mediaTxt', it.name) : img);
-      var del = el('button', 'del', '×');
-      del.type = 'button';
-      del.title = 'Dieses Bild nicht mehr vormerken';
-      del.dataset.qdel = String(it.id);
-      tile.appendChild(del);
-      box.appendChild(tile);
-      if (isMedia) { return; }
-      request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
-        var url = URL.createObjectURL(blob);
-        queueUrls.push(url);
-        img.src = url;
-      }).catch(function () {});
+      var day = queueParts(it.name).day;
+      (groups[day] = groups[day] || []).push(it);
+    });
+    Object.keys(groups).sort().forEach(function (day) {     // „sofort“ (leer) zuerst, dann nach Datum
+      var group = groups[day];
+      var head = el('div', 'qhead');
+      head.appendChild(el('strong', '', day ? 'Für ' + dayLabel(day) : 'Sofort in die Ablage'));
+      head.appendChild(el('span', 'muted', group.length + (group.length === 1 ? ' Datei' : ' Dateien')));
+      var date = el('input');
+      date.type = 'date';
+      date.value = day;
+      date.title = day ? 'Termin dieser Dateien ändern (leeren: sofort in die Ablage)' : 'Diesen Dateien einen Termin geben';
+      date.dataset.qdate = day;
+      head.appendChild(date);
+      box.appendChild(head);
+      var grid = el('div', 'thumbs');
+      group.forEach(function (it, i) {
+        var plain = queueParts(it.name).plain;
+        var tile = el('div', 'thumb');
+        tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
+        var img = el('img');
+        img.alt = plain;
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf)$/i.test(plain);
+        tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
+        var del = el('button', 'del', '×');
+        del.type = 'button';
+        del.title = 'Dieses Bild nicht mehr vormerken';
+        del.dataset.qdel = String(it.id);
+        tile.appendChild(del);
+        tile.appendChild(el('span', 'no', String(i + 1)));
+        [-1, 1].forEach(function (dir) {
+          if ((dir < 0 && i === 0) || (dir > 0 && i === group.length - 1)) { return; }
+          var mv = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+          mv.type = 'button';
+          mv.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+          mv.dataset.qmv = String(it.id);
+          mv.dataset.dir = String(dir);
+          tile.appendChild(mv);
+        });
+        grid.appendChild(tile);
+        if (isMedia) { return; }
+        request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          queueUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      });
+      box.appendChild(grid);
     });
   }
   function refreshQueue() {
@@ -1568,13 +1611,26 @@ JS = r"""(function () {
     if (thumb) { openViewer(thumb.querySelector('img').src); }
   });
   on('queueThumbs', 'click', function (e) {
+    var mv = e.target.closest('button[data-qmv]');
+    if (mv) {
+      request('POST', '/api/inbox_move', { id: Number(mv.dataset.qmv), dir: Number(mv.dataset.dir) }).then(function () { refreshQueue(); })
+        .catch(function (err) { toast(err.message, true); });
+      return;
+    }
     var del = e.target.closest('button[data-qdel]');
     if (!del) {
       var thumb = e.target.closest('.thumb');
-      if (thumb) { openViewer(thumb.querySelector('img').src); }
+      var shown = thumb && thumb.querySelector('img');
+      if (shown && shown.src) { openViewer(shown.src); }
       return;
     }
     request('POST', '/api/inbox_remove', { id: Number(del.dataset.qdel) }).then(function () { refreshQueue(); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+  on('queueThumbs', 'change', function (e) {
+    var d = e.target.closest('input[data-qdate]');
+    if (!d) { return; }
+    request('POST', '/api/inbox_date', { from: d.dataset.qdate, to: d.value }).then(function () { refreshQueue(); })
       .catch(function (err) { toast(err.message, true); });
   });
   on('upload', 'change', function () {
