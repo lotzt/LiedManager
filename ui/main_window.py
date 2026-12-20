@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from database import DatabaseManager
 from paths import resolve_db_path
-from services import atem, songlog, songplan, xair
+from services import atem, media_kinds, songlog, songplan, xair
 from services.gong import Gong
 from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
@@ -27,7 +27,7 @@ from services.settings_keys import KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME, KEY_MAIN_
 from ui import theme as t
 from ui import widgets as w
 from ui.camera_panel import CameraPanel
-from ui.gallery_window import GalleryWindow
+from ui.gallery_window import AudioDeck, GalleryWindow
 from ui.images_panel import ImageDropFilter, ImagesPanel
 from ui.pause_window import Pausentimer
 from ui.pausentimer_panel import PausentimerPanel
@@ -100,6 +100,8 @@ class MainWindow(QMainWindow):
         self.db = DatabaseManager()
         self.presentation_window = None
         self.gallery_window = None
+        self.audio_deck = AudioDeck(self)
+        self.audio_deck.state.connect(self._on_deck_state)
         self.current_song_summary = None
         self.current_song_full = None
         self._last_searched_query = ""
@@ -202,17 +204,17 @@ class MainWindow(QMainWindow):
         self.camera_panel.fullscreen_opening.connect(lambda: self.close_beamer_windows(keep="camera"))
 
         # Seitenleiste
-        self.images_panel.open_requested.connect(self.open_gallery)
+        self.images_panel.open_requested.connect(self._open_media)
         self.image_plans = ImagePlanController(self)       # Folgen für Termine (am Tag in die Ablage, danach gelöscht)
         self.images_panel.plan_requested.connect(self.image_plans.open_dialog)
         self.images_panel.order_changed.connect(
             lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
         self.images_panel.audio_toggle_requested.connect(
-            lambda: self.gallery_window.audio_toggle() if self.gallery_window is not None else None)
+            lambda: self._media_control("audio_toggle"))
         self.images_panel.audio_stop_requested.connect(
-            lambda: self.gallery_window.audio_stop() if self.gallery_window is not None else None)
+            lambda: self._media_control("audio_stop"))
         self.images_panel.audio_seek_requested.connect(
-            lambda ms: self.gallery_window.audio_seek(ms) if self.gallery_window is not None else None)
+            lambda ms: self._media_control("audio_seek", ms))
         self.images_panel.escape_requested.connect(self.handle_escape)
         self.images_panel.images_changed.connect(
             lambda: self.side_panel.set_images_count(self.images_panel.count()))
@@ -806,6 +808,28 @@ class MainWindow(QMainWindow):
                 names += f"\n… und {len(failed) - 8} weitere"
             QMessageBox.warning(self, "Bilder", f"Diese Dateien konnten nicht als Bild gelesen werden:\n\n{names}")
 
+    def _open_media(self, row):
+        """Doppelklick in der Ablage: Musik startet für sich (ohne Bild), Bilder und Videos gehen auf den Beamer."""
+        paths = self.images_panel.paths()
+        if 0 <= row < len(paths) and media_kinds.kind_of(paths[row]) == "audio":
+            if self.gallery_window is not None and self.gallery_window.isVisible():
+                self.gallery_window.goto(row)         # Folge läuft schon: Bild bleibt, Musik startet
+            else:
+                self.audio_deck.start(paths[row])
+            return
+        self.open_gallery(row)
+
+    def _on_deck_state(self, state):
+        if self.gallery_window is None or not self.gallery_window.isVisible():
+            self.images_panel.set_audio_state(state)
+
+    def _media_control(self, name, *args):
+        if self.gallery_window is not None and self.gallery_window.isVisible():
+            getattr(self.gallery_window, name)(*args)
+            return
+        deck_name = {"audio_toggle": "toggle", "audio_stop": "stop", "audio_seek": "seek"}[name]
+        getattr(self.audio_deck, deck_name)(*args)
+
     def open_gallery(self, start_index=0):
         """Zeigt die abgelegten Bilder ab ``start_index`` auf dem Beamer (dort per Klick weiter, Button zum Schließen)."""
         paths = self.images_panel.paths()
@@ -822,7 +846,7 @@ class MainWindow(QMainWindow):
             self.images_panel.select_row(start_index)
             return
         self.close_beamer_windows()      # neues Bild ersetzt alles, was vorher auf dem Beamer war
-        self.gallery_window = GalleryWindow(paths, start_index, screen_index, main_window=self)
+        self.gallery_window = GalleryWindow(paths, start_index, screen_index, main_window=self, audio_deck=self.audio_deck)
         self.gallery_window.audio_state.connect(self.images_panel.set_audio_state)
         self.gallery_window.close_requested.connect(self._on_gallery_close_requested)
         self.gallery_window.index_changed.connect(self.images_panel.select_row)   # heller Rahmen folgt dem Beamer
@@ -851,7 +875,7 @@ class MainWindow(QMainWindow):
             atem.switch("default")        # Beamer ist leer: Mischer zurück auf den Standardkanal
 
     def close_gallery(self):
-        self.images_panel.set_audio_state(None)
+        self.images_panel.set_audio_state(self.audio_deck.current_state())   # Musik läuft nach den Bildern weiter
         if self.gallery_window is not None:
             window, self.gallery_window = self.gallery_window, None
             window.close()

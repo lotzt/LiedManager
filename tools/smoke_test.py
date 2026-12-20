@@ -1079,7 +1079,6 @@ def main() -> int:
 
     import time
 
-    from PyQt6.QtCore import Qt
 
     from ui.side_panel import TAB_CAMERA, TAB_IMAGES
     camera_panel = window.camera_panel

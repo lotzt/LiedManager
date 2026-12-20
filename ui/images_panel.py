@@ -607,9 +607,10 @@ class ImagesPanel(QWidget):
         if not state:
             self.music_bar.hide()
             return
-        name, position, length, playing = state
+        name, position, length, playing = state[:4]
+        kind = state[4] if len(state) > 4 else "audio"
         self._music_length = max(0, int(length))
-        self.music_name.setText(f"♪ {name}")
+        self.music_name.setText(f"{'▶ Video' if kind == 'video' else '♪ Musik'}: {name}")
         self.music_play.setText("⏸" if playing else "▶")
         if not self._music_seeking:
             self.music_slider.setValue(round(position * 1000 / self._music_length) if self._music_length else 0)
