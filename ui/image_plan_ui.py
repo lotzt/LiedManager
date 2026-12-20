@@ -175,7 +175,7 @@ class ImagePlanController(QObject):
 
 class ImagePlanDialog(QDialog):
     """Termine für Bilderfolgen: Datum wählen, Dateien hineinziehen – am Tag selbst kommen sie in die Ablage."""
-    FILTER = ("Bilder, PDF, Musik, Videos (*.pdf *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
+    FILTER = ("Bilder, PDF, PowerPoint, Musik, Videos (*.pdf *.pptx *.ppt *.odp *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
               "*.wav *.ogg *.opus *.flac *.mp4 *.mov *.m4v *.webm *.mkv *.avi);;Alle Dateien (*)")
 
     def __init__(self, controller: ImagePlanController, parent=None):
@@ -225,7 +225,7 @@ class ImagePlanDialog(QDialog):
         row.addWidget(add_btn)
         layout.addLayout(row)
 
-        self.drop_hint = QLabel("Bilder, PDFs, Musik oder Videos hierher ziehen")
+        self.drop_hint = QLabel("Bilder, PDFs, PowerPoint, Musik oder Videos hierher ziehen")
         self.drop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_hint.setFixedHeight(64)
         self.drop_hint.setStyleSheet(

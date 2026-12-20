@@ -1800,6 +1800,12 @@ def main() -> int:
     panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
     assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
 
+    # PowerPoint: wird als Dateityp angenommen; ohne LibreOffice kommt ein Hinweis statt eines Absturzes
+    from services import pdf_pages as _pp
+    assert _pp.is_presentation("a.PPTX") and not _pp.is_presentation("a.pdf")
+    from ui.images_panel import is_sequence_file as _isf
+    assert _isf("folien.pptx")
+
     # Reihenfolge per Maus ziehen (Signal der Liste) und Musik-Leiste
     first_two = panel.paths()[:2]
     panel.list.row_moved.emit(0, 1)

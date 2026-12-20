@@ -73,7 +73,8 @@ def is_image_file(path: str) -> bool:
 
 def is_sequence_file(path: str) -> bool:
     """Darf in die Folge: Bild, PDF, Video oder Musik."""
-    return is_image_file(path) or pdf_pages.is_pdf(path) or media_kinds.is_media(path)
+    return (is_image_file(path) or pdf_pages.is_pdf(path) or pdf_pages.is_presentation(path)
+            or media_kinds.is_media(path))
 
 
 def media_thumb_image(kind: str, name: str, width: int = THUMB_W * THUMB_DPR, height: int = THUMB_H * THUMB_DPR) -> QImage:
@@ -133,7 +134,7 @@ def image_paths_from_mime(mime) -> list:
     return paths
 
 
-def expand_paths(paths) -> list:
+def expand_paths(paths, failed=None) -> list:
     """Ordner werden durch die darin liegenden Bilder ersetzt (alphabetisch, ohne Unterordner)."""
     files = []
     for path in paths:
@@ -145,6 +146,12 @@ def expand_paths(paths) -> list:
             files.extend(os.path.join(path, n) for n in sorted(names, key=natural_key))
         elif pdf_pages.is_pdf(path):
             files.extend(_pdf_to_images(path))
+        elif pdf_pages.is_presentation(path):
+            pages = _presentation_to_images(path)
+            files.extend(pages)
+            if not pages and failed is not None:
+                failed.append(os.path.basename(path) + (" (LibreOffice fehlt – als PDF exportieren)"
+                                                        if not pdf_pages.find_libreoffice() else ""))
         else:
             files.append(path)
     return files
@@ -162,6 +169,20 @@ def _pdf_to_images(pdf: str) -> list:
         return []
     if pages and base == here:
         _discard_upload(pdf)                                   # nur die Seiten behalten
+    return pages
+
+
+def _presentation_to_images(path: str) -> list:
+    """PowerPoint/Impress -> PDF (LibreOffice) -> eine Bilddatei je Folie."""
+    own = [(user_data_dir() / name).resolve() for name in ("web_uploads", "folgen")]
+    here = Path(path).resolve().parent
+    base = here if any(o == here or o in here.parents for o in own) else user_data_dir() / "pdf_seiten"
+    pdf = pdf_pages.presentation_to_pdf(path, base / "_folien")
+    if not pdf:
+        return []
+    pages = _pdf_to_images(pdf)
+    if pages and base == here:
+        _discard_upload(path)
     return pages
 
 
@@ -567,7 +588,7 @@ class ImagesPanel(QWidget):
         first_new_row = None
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
-            for path in expand_paths(paths):
+            for path in expand_paths(paths, failed):
                 if path in self._paths:
                     continue
                 if added and added % 6 == 0:

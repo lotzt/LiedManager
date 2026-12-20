@@ -55,7 +55,7 @@ const REC_MAX_BYTES  = 2147483648; // größte Aufnahme (2 GB)
 const REPORT_KEEP     = 2592000;    // Problemmeldungen werden nach 30 Tagen gelöscht
 const REPORT_MAX      = 200;        // … und es bleiben höchstens so viele
 const SEARCH_MAX     = 60;         // höchstens so viele Treffer (wie im Programm)
-const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.pdf', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
+const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.pdf', '.pptx', '.ppt', '.odp', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
     '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
 
 @ini_set('memory_limit', '256M');
@@ -193,8 +193,8 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
-        <label class="pill filebtn" title="Bilder, PDFs, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,audio/*,video/*" multiple hidden>
+        <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept="image/*,application/pdf,.pptx,.ppt,.odp,audio/*,video/*" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">
@@ -903,7 +903,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
         var img = el('img');
         img.alt = plain;
-        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf)$/i.test(plain);
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf|pptx|ppt|odp)$/i.test(plain);
         tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
         var del = el('button', 'del', '×');
         del.type = 'button';
@@ -2793,7 +2793,7 @@ function browser_api(string $api): void {
             }
         }
         if (!$ok || strlen($name) > 80) {
-            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), PDF, Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
+            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), PDF, PowerPoint, Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
         }
         $data = read_body(MAX_UPLOAD);
         if ($data === '') {
