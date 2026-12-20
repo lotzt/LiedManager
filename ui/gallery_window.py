@@ -8,7 +8,7 @@ import os
 import time
 from collections import OrderedDict
 
-from PyQt6.QtCore import QAbstractAnimation, QUrl, Qt, QTimer, QVariantAnimation, pyqtSignal
+from PyQt6.QtCore import QAbstractAnimation, QObject, QUrl, Qt, QTimer, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -40,6 +40,58 @@ END_HINT_MS = 2000      # So lange bleibt der „Ende“-Hinweis sichtbar
 END_HINT_TEXT = "Ende  ·  Esc beendet"
 
 
+class AudioDeck(QObject):
+    """Spielt Musik unabhängig von der Bilder-Galerie: Die Musik läuft weiter, auch wenn die Bilder geschlossen werden."""
+
+    state = pyqtSignal(object)     # (Name, Position ms, Länge ms, spielt, "audio") – oder None, wenn nichts läuft
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._player = self._out = None
+
+    def start(self, path: str) -> None:
+        if self._player is None:
+            self._player = QMediaPlayer(self)
+            self._out = QAudioOutput(self)
+            self._player.setAudioOutput(self._out)
+            self._player.positionChanged.connect(self._emit)
+            self._player.durationChanged.connect(self._emit)
+            self._player.playbackStateChanged.connect(self._emit)
+        self._player.stop()
+        self._player.setSource(QUrl.fromLocalFile(path))
+        self._player.play()
+
+    def current_state(self):
+        player = self._player
+        if player is None or player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
+            return None
+        playing = player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        return (os.path.basename(player.source().toLocalFile()), player.position(), player.duration(), playing, "audio")
+
+    def _emit(self, *_args) -> None:
+        self.state.emit(self.current_state())
+
+    def is_active(self) -> bool:
+        return self.current_state() is not None
+
+    def toggle(self) -> None:
+        player = self._player
+        if player is None:
+            return
+        if player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            player.pause()
+        elif player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
+            player.play()
+
+    def stop(self) -> None:
+        if self._player is not None:
+            self._player.stop()
+
+    def seek(self, milliseconds: int) -> None:
+        if self._player is not None:
+            self._player.setPosition(max(0, int(milliseconds)))
+
+
 class GalleryWindow(ImagePresentationWindow):
     """Zeigt die Bilder der Ablage einzeln im Vollbild auf dem Beamer-Bildschirm.
 
@@ -51,12 +103,14 @@ class GalleryWindow(ImagePresentationWindow):
     index_changed = pyqtSignal(int)      # Nummer des Bildes, das jetzt auf dem Beamer steht
     audio_state = pyqtSignal(object)     # (Name, Position ms, Länge ms, spielt) – oder None, wenn keine Musik läuft
 
-    def __init__(self, paths, start_index: int = 0, target_screen_index: int = 0, main_window=None):
+    def __init__(self, paths, start_index: int = 0, target_screen_index: int = 0, main_window=None, audio_deck=None):
         super().__init__(None, target_screen_index, main_window)
+        self.deck = audio_deck if audio_deck is not None else AudioDeck(self)
+        self.deck.state.connect(self._on_deck_state)
         self._paths = list(paths)
         self._kinds = [media_kinds.kind_of(p) for p in self._paths]     # None = Bild, sonst "video" / "audio"
         self._shown = None               # Nummer des Bildes, das gerade auf dem Beamer steht
-        self._audio = self._audio_out = self._video = self._video_player = self._video_out = None
+        self._video = self._video_player = self._video_out = None
         self._index = max(0, min(start_index, len(self._paths) - 1))
         self._cache = OrderedDict()      # Pfad -> QImage | None
         self._failed = False
@@ -133,45 +187,52 @@ class GalleryWindow(ImagePresentationWindow):
         self.index_changed.emit(self._index)
 
     def _stop_audio(self) -> None:
-        if self._audio is not None:
-            self._audio.stop()
+        self.deck.stop()
 
     def _start_audio(self, path: str) -> None:
-        if self._audio is None:
-            self._audio = QMediaPlayer(self)
-            self._audio_out = QAudioOutput(self)
-            self._audio.setAudioOutput(self._audio_out)
-            self._audio.positionChanged.connect(self._emit_audio_state)
-            self._audio.durationChanged.connect(self._emit_audio_state)
-            self._audio.playbackStateChanged.connect(self._emit_audio_state)
-        self._audio.stop()
-        self._audio.setSource(QUrl.fromLocalFile(path))
-        self._audio.play()
+        self.deck.start(path)
+
+    def _video_active(self) -> bool:
+        return (self._video_player is not None and self._video is not None and self._video.isVisible()
+                and self._video_player.playbackState() != QMediaPlayer.PlaybackState.StoppedState)
+
+    def _video_state(self):
+        player = self._video_player
+        playing = player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        return (os.path.basename(player.source().toLocalFile()), player.position(), player.duration(), playing, "video")
 
     def _emit_audio_state(self, *_args) -> None:
-        player = self._audio
-        if player is None or player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
-            self.audio_state.emit(None)
-            return
-        playing = player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
-        self.audio_state.emit((os.path.basename(player.source().toLocalFile()), player.position(), player.duration(), playing))
+        if self._video_active():
+            self.audio_state.emit(self._video_state())
+        else:
+            self.audio_state.emit(self.deck.current_state())
+
+    def _on_deck_state(self, state) -> None:
+        if not self._video_active():
+            self.audio_state.emit(state)
 
     def audio_toggle(self) -> None:
-        """Musik anhalten oder fortsetzen."""
-        player = self._audio
-        if player is None:
+        """Video oder Musik anhalten bzw. fortsetzen."""
+        if self._video_active():
+            if self._video_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+                self._video_player.pause()
+            else:
+                self._video_player.play()
             return
-        if player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-            player.pause()
-        elif player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
-            player.play()
+        self.deck.toggle()
 
     def audio_stop(self) -> None:
-        self._stop_audio()
+        if self._video_active():
+            self._video_player.pause()          # Video bleibt als Standbild stehen
+            self._video_player.setPosition(0)
+            return
+        self.deck.stop()
 
     def audio_seek(self, milliseconds: int) -> None:
-        if self._audio is not None:
-            self._audio.setPosition(max(0, int(milliseconds)))
+        if self._video_active():
+            self._video_player.setPosition(max(0, int(milliseconds)))
+        else:
+            self.deck.seek(milliseconds)
 
     def _ensure_video(self) -> None:
         if self._video is not None:
@@ -184,10 +245,13 @@ class GalleryWindow(ImagePresentationWindow):
         self._video_out = QAudioOutput(self)
         self._video_player.setAudioOutput(self._video_out)
         self._video_player.setVideoOutput(self._video)
+        self._video_player.positionChanged.connect(self._emit_audio_state)
+        self._video_player.durationChanged.connect(self._emit_audio_state)
+        self._video_player.playbackStateChanged.connect(self._emit_audio_state)
 
     def _start_video(self, path: str, play: bool) -> None:
         self._ensure_video()
-        self._stop_audio()                                     # Videoton statt Musik
+        self.deck.stop()                                       # Videoton statt Musik
         self._video.setGeometry(self.rect())
         self._video.show()
         self._video.lower()
@@ -440,7 +504,6 @@ class GalleryWindow(ImagePresentationWindow):
         painter.drawPixmap(round(x), round(y), pixmap)
 
     def closeEvent(self, event):
-        self._stop_audio()
         self._stop_video()
         self._fade_anim.stop()
         self._end_timer.stop()

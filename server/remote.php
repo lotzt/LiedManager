@@ -55,7 +55,7 @@ const REC_MAX_BYTES  = 2147483648; // größte Aufnahme (2 GB)
 const REPORT_KEEP     = 2592000;    // Problemmeldungen werden nach 30 Tagen gelöscht
 const REPORT_MAX      = 200;        // … und es bleiben höchstens so viele
 const SEARCH_MAX     = 60;         // höchstens so viele Treffer (wie im Programm)
-const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.pdf', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
+const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.pdf', '.pptx', '.ppt', '.odp', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
     '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
 
 @ini_set('memory_limit', '256M');
@@ -98,9 +98,15 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
         <input id="q" type="search" placeholder="Suche" autocomplete="off" aria-label="Lied suchen"
                title="Suche nach Liednummer (z. B. 12 oder p012), Titel oder Textstelle">
+        <button id="planBtn" class="plan-btn" type="button" title="Vorgemerkte Lieder anzeigen" aria-label="Vorgemerkte Lieder" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span id="planCount" class="count" hidden></span></button>
       </div>
       <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
       <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    </div>
+    <div id="planDrop" class="plandrop" hidden>
+      <ol id="planList"></ol>
+      <p id="planEmpty" class="muted">Noch nichts vorgemerkt.</p>
+      <button id="planClear" class="pill" type="button" title="Alle vorgemerkten Lieder entfernen">Liste leeren</button>
     </div>
     <div class="status">
       <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
@@ -125,8 +131,6 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         </div>
       </div>
 
-      <div id="planTiles" class="tiles" hidden></div>
-
       <div id="audio" hidden>
         <div id="audioSelect" class="selectrow">
           <button id="a1" class="pill grow" hidden type="button">Piano</button>
@@ -147,39 +151,20 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         <div class="caption">Liedbilder – antippen zum Vergrößern</div>
         <div id="songThumbs" class="thumbs songthumbs"></div>
       </div>
-
     </div>
 
-    <details class="card fold" id="galleryFold" data-fold="gallery" open>
-      <summary>Bilder auf dem Beamer</summary>
-    <div id="galleryCard">
-      <div id="galleryInfo" class="muted">Keine Bilder</div>
-      <div class="row oneline">
-        <button id="prevBtn" class="pill" title="Vorheriges Bild"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Zurück</span></button>
-        <button id="nextBtn" class="pill" title="Nächstes Bild"><span>Weiter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        <button id="galleryCloseBtn" class="pill" title="Schließt das Bild auf dem Beamer">Schließen</button>
+    <section id="recFold" class="card">
+      <div class="cardhead"><h2 class="ctitle">Aufnahme</h2></div>
+      <div id="recPanel" class="panel">
+        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
+        <div class="grow recmid">
+          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
+                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
+          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
+        </div>
+        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       </div>
-      <div id="thumbs" class="thumbs"></div>
-      <p id="noImages" class="muted">Noch keine Bilder – unter „Vorbereiten“ ablegen.</p>
-    </div>
-    </details>
-    <div class="card nopad">
-    <section id="planPanel" class="pause closed">
-      <div class="pauseHead">
-        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
-        <span id="planCount" class="chip" hidden></span>
-        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      </div>
-      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
-                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
-                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
-      <ul id="planSuggest" class="list suggest" hidden></ul>
-      <ol id="planList" class="planlist" hidden></ol>
-      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
-        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
-        zeigt alle Nummern damit zur Auswahl.</p>
     </section>
-    </div>
     <div class="card nopad">
     <section id="pausePanel" class="pause">
       <div class="pauseHead">
@@ -194,14 +179,22 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <p id="pauseOffline" class="muted" hidden></p>
     </section>
     </div>
-    <details class="card fold" data-fold="upload">
-      <summary>Bilder, PDFs, Musik und Videos ablegen<span id="imgBadge" class="badge" hidden>0</span></summary>
+    <section id="galleryCard" class="card">
+      <div class="cardhead">
+        <h2 class="ctitle">Bilder auf dem Beamer</h2>
+        <span id="imgBadge" class="badge" hidden>0</span>
+        <button id="ablageToggle" class="chev" type="button" title="Ablage ein- oder ausklappen: Bilder, PDFs, Musik und Videos hinzufügen" aria-label="Ablage ein- oder ausklappen" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div id="galleryInfo" class="muted">Keine Bilder</div>
+      <div id="thumbs" class="thumbs"></div>
+      <p id="noImages" class="muted" hidden>Noch keine Bilder – unten in der Ablage hinzufügen.</p>
+      <div id="ablage" hidden>
       <div id="dateList" class="datelist" hidden></div>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
-        <label class="pill filebtn" title="Bilder, PDFs, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,audio/*,video/*" multiple hidden>
+        <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept="image/*,application/pdf,.pptx,.ppt,.odp,audio/*,video/*" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">
@@ -211,21 +204,10 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <div class="row" id="queueRow" hidden>
         <button id="queueClearBtn" class="pill" title="Vorgemerkte Bilder auf dem Server verwerfen">Vorgemerkte verwerfen</button>
       </div>
-    </details>
-    <details class="card fold" id="recFold" data-fold="rec" open>
-      <summary>Aufnahme</summary>
-<div id="recPanel" class="panel">
-        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
-        <div class="grow recmid">
-          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
-                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
-          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
-        </div>
-        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       </div>
-    </details>
-    <details class="card fold" id="camFold" data-fold="camera">
-      <summary>Kamera &amp; Mischer</summary>
+    </section>
+    <section id="camFold" class="card">
+      <div class="cardhead"><h2 class="ctitle">Kamera &amp; Mischer</h2></div>
     <div id="cams">
       <div id="camList"></div>
       <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
@@ -244,9 +226,9 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <div id="mixerList"></div>
       <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
     </div>
-    </details>
+    </section>
     <details class="card fold" data-fold="more">
-      <summary>Mehr</summary>
+      <summary>Einstellungen</summary>
     <div id="reportsCard" class="sub" hidden>
       <div class="caption">Gemeldete Probleme</div>
       <div id="reportsList"></div>
@@ -262,6 +244,18 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <p id="versionLabel" class="muted"></p>
       <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
     </div>
+      <div class="sub">
+        <div class="caption">Textgröße</div>
+        <div class="seg" id="sizeSeg" role="group" aria-label="Textgröße">
+          <button type="button" data-size="1" title="Normale Schrift">Normal</button>
+          <button type="button" data-size="1.12" title="Größere Schrift">Groß</button>
+          <button type="button" data-size="1.25" title="Sehr große Schrift">Sehr groß</button>
+        </div>
+      </div>
+      <div class="sub">
+        <div class="caption">Bereiche</div>
+        <div class="row"><button id="foldResetBtn" class="pill" type="button" title="Klappt alle Bereiche wieder in den Ausgangszustand">Ansicht zurücksetzen</button></div>
+      </div>
     </details>
   </section>
 </div>
@@ -422,7 +416,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
 body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
-body.offline #pauseBtn, body.offline #camFold, body.offline #recFold, body.offline #galleryCard,
+body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
@@ -560,6 +554,49 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .fold #thumbs { margin-top: 10px; }
 .row.oneline { flex-wrap: nowrap; }
 .row.oneline .pill { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.ctitle { margin: 0; font-size: var(--fs); font-weight: 500; color: var(--text); flex: 1; }
+.cardhead { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; min-height: 28px; }
+#galleryCard .cardhead { margin-bottom: 8px; }
+#galleryInfo { margin: 0 0 12px; font-size: var(--fs-small); cursor: pointer; }
+#thumbs { margin-bottom: 4px; }
+#ablage { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+#ablage .row { margin-top: 12px; }
+#ablageToggle { padding: 8px; margin: -8px -8px -8px 0; }
+#ablageToggle.open svg { transform: rotate(180deg); }
+#recFold .panel { border: 0; background: none; padding: 0; min-height: 0; }
+#camFold #cams { margin: 0; }
+#camFold #atemCard, #camFold #mixerCard { margin: 18px 0 0; }
+#camFold #camList:not(:empty) { margin-bottom: 4px; }
+#camFold .caption { margin-bottom: 10px; }
+#camFold #camList:empty + .row, #camFold #camList:empty { display: none; }
+.thumb { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .12s, border-color .12s; }
+.thumb.dragging { z-index: 3; opacity: .85; transform: scale(1.05); box-shadow: 0 10px 24px rgba(0,0,0,.5); transition: none; }
+.thumb.over { border-color: var(--accent); background: var(--accent-tint); }
+.plan-btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 20px; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 19px; padding: 0; }
+.plan-btn svg { width: 20px; height: 20px; }
+.plan-btn.has, .plan-btn.on { color: var(--accent-light); }
+.plan-btn.on { background: var(--accent-tint); }
+.plan-btn .count { position: absolute; right: 1px; bottom: 2px; min-width: 17px; height: 17px; border-radius: 9px; padding: 0 4px; background: var(--accent); color: #1A1210; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+#q { padding-right: 52px; }
+.plandrop { margin-top: 10px; padding: 8px 12px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--panel-radius); max-height: 58vh; overflow-y: auto; }
+#planList { list-style: none; margin: 0; padding: 0; }
+#planList li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+#planList li:last-child { border-bottom: 0; }
+.planpick { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 14px; text-align: left; background: none; border: 0; color: var(--text); padding: 12px 4px; font-size: var(--fs); }
+.planpick .no { font-family: var(--serif); color: var(--accent-light); min-width: 54px; font-size: calc(var(--fs) * 1.1); }
+.planpick .ti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#planList li.missing .ti { color: #E0806A; }
+#planEmpty { margin: 8px 4px 4px; }
+#planClear { margin-top: 10px; width: 100%; justify-content: center; }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1 1 0; height: 38px; border-radius: 19px; border: 1px solid var(--border); background: none; color: var(--text-2); font-size: var(--fs-small); padding: 0 6px; }
+.seg button.on { border-color: var(--accent); color: var(--accent-light); background: var(--accent-tint); }
+#mixerList { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: start; }
+.mixrow { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; grid-template-columns: none; min-width: 0; }
+.mixrow .mixdb { order: 1; font-size: 11px; color: var(--muted); min-height: 14px; }
+.mixrow input[type=range] { order: 2; width: 150px; height: 36px; transform: rotate(-90deg); margin: 57px -57px; flex: none; }
+.mixrow .pill { order: 3; width: 100%; justify-content: center; padding: 0; height: 36px; font-size: 14px; }
+.mixrow .mixname { order: 4; font-size: 11px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; min-height: 14px; }
 .ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
 #pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
 #pauseBtn2 .i-pause { display: none; }
@@ -866,7 +903,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
         var img = el('img');
         img.alt = plain;
-        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf)$/i.test(plain);
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf|pptx|ppt|odp)$/i.test(plain);
         tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
         var del = el('button', 'del', '×');
         del.type = 'button';
@@ -933,7 +970,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     head.textContent = '';
     head.appendChild(el('span', 'no', String(song.nummer)));
     if (song.titel) { head.appendChild(document.createTextNode(song.titel)); }
-    markTiles(song.nummer);
     var any = false;
     [0, 1].forEach(function (i) {
       var btn = $('a' + (i + 1));
@@ -1066,16 +1102,13 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     renderPlans(s.plans);
     var items = s.images.items;
     var keys = items.map(function (it) { return it.key; }).join(',');
-    $('noImages').hidden = items.length > 0;
+    $('noImages').hidden = items.length > 0 || $('ablage').hidden;
     $('imgBadge').hidden = items.length === 0;
     $('imgBadge').textContent = String(items.length);
     $('clearBtn').disabled = items.length === 0;
     var g = s.gallery;
     $('galleryInfo').textContent = g ? ('Bild ' + (g.index + 1) + ' von ' + g.count + ' auf dem Beamer')
-      : (items.length ? items.length + (items.length === 1 ? ' Bild' : ' Bilder') + ' abgelegt – Galerie ist nicht offen' : 'Keine Bilder');
-    $('prevBtn').disabled = !g || g.index <= 0;
-    $('nextBtn').disabled = !g || g.index >= g.count - 1;
-    $('galleryCloseBtn').disabled = !g;
+      : (items.length ? items.length + (items.length === 1 ? ' Bild' : ' Bilder') + ' abgelegt – antippen zeigt auf dem Beamer' : 'Keine Bilder');
     if (keys !== thumbKeys) {
       thumbKeys = keys;
       thumbUrls.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -1085,7 +1118,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       items.forEach(function (it, i) {
         var tile = el('button', 'thumb');
         tile.type = 'button';
-        tile.title = it.name + ' – auf dem Beamer zeigen';
+        tile.title = it.name + ' – antippen zeigt auf dem Beamer, halten und ziehen ändert die Reihenfolge';
         tile.dataset.index = String(i);
         var img = el('img');
         img.alt = it.name;
@@ -1099,8 +1132,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         if (it.kind && it.kind !== 'image') {
           tile.appendChild(el('span', 'kind', it.kind === 'video' ? 'Video' : 'Musik'));
         }
-        if (i > 0) { tile.appendChild(mvButton(i, -1)); }
-        if (i < items.length - 1) { tile.appendChild(mvButton(i, 1)); }
         box.appendChild(tile);
         request('GET', '/api/thumb/' + i).then(function (blob) {
           var url = URL.createObjectURL(blob);
@@ -1182,7 +1213,8 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         fader.title = 'Lauter / leiser';
         fader.setAttribute('aria-label', 'Lautstärke Kanal ' + ch.n);
         var db = el('span', 'mixdb', '');
-        row.appendChild(mute); row.appendChild(fader); row.appendChild(db);
+        var nm = el('span', 'mixname', '');
+        row.appendChild(mute); row.appendChild(fader); row.appendChild(db); row.appendChild(nm);
         list.appendChild(row);
       });
     }
@@ -1190,7 +1222,9 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       var row = list.children[i];
       var mute = row.children[0], fader = row.children[1], db = row.children[2];
       mixMute[ch.n] = !!ch.mute;
-      mute.textContent = ch.n + (ch.name ? ' ' + ch.name : '');
+      mute.textContent = String(ch.n);
+      mute.title = (ch.name ? ch.name + ' – ' : '') + 'Kanal stummschalten / wieder einschalten';
+      row.children[3].textContent = ch.name || '';
       mute.classList.toggle('muted', !!ch.mute);
       if (ch.level !== null && ch.level !== undefined && !(mixDrag[ch.n] > Date.now())) {
         fader.value = String(ch.level);
@@ -1309,84 +1343,55 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     box.classList.add('full');
     setTimeout(function () { box.classList.remove('full'); }, 400);
   }
-  /* ---------------- Vorgemerkte Lieder ---------------- */
-  var planOpen = false, offlinePlanAt = 0;
+  /* ---------------- Vorgemerkte Lieder: Liste klappt aus der Suchleiste auf ---------------- */
+  var planOpen = false, offlinePlanAt = 0, planSongsList = [], planTitlesSig = null, planTitlesSeq = 0, planHold = 0;
+  function planSongs() { return planSongsList.slice(); }
   function setPlanOpen(open) {
     planOpen = open;
-    $('planLines').hidden = !open;
-    $('planHint').hidden = !open;
-    $('planChevron').classList.toggle('open', open);
-    if (!open) { hidePlanSuggest(); }
-    $('planPanel').classList.toggle('closed', !open);
-  }
-  function planSongs() {
-    return $('planLines').value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+    $('planDrop').hidden = !open;
+    $('planBtn').classList.toggle('on', open);
+    $('planBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   function renderPlan(p) {
-    var songs = (p && p.songs) || [];
-    if (document.activeElement !== $('planLines') && !$('planLines').dataset.dirty) { $('planLines').value = songs.join('\n'); }
+    if (Date.now() < planHold) { return; }          // eigene Änderung ist unterwegs: nicht mit altem Stand überschreiben
+    planSongsList = ((p && p.songs) || []).slice();
+    drawPlan();
+  }
+  function drawPlan() {
+    var songs = planSongsList;
     $('planCount').textContent = songs.length;
     $('planCount').hidden = songs.length === 0;
+    $('planBtn').classList.toggle('has', songs.length > 0);
+    $('planClear').hidden = songs.length === 0;
+    $('planEmpty').hidden = songs.length > 0;
     loadPlanTitles(songs);
   }
-  /* Die nächsten drei vorgemerkten Lieder als große Kacheln: Antippen wählt das Lied im Programm */
-  var TILES = 3;
-  function renderTiles(songs, titles) {
-    var box = $('planTiles');
+  function drawPlanList(songs, titles) {
+    var box = $('planList');
     box.textContent = '';
-    box.hidden = songs.length === 0;
-    if (!songs.length) { return; }
-    box.appendChild(el('div', 'caption', 'Als Nächstes'));
-    songs.slice(0, TILES).forEach(function (number, i) {
+    songs.forEach(function (number, i) {
       var hit = titles ? titles[i] : null;
-      var tile = el('button', 'tile' + (titles && !hit ? ' missing' : ''));
-      tile.type = 'button';
-      tile.dataset.number = String(hit ? hit.nummer : number);
-      tile.dataset.query = String(number);
-      tile.appendChild(el('span', 'no', hit ? String(hit.nummer) : String(number)));
-      tile.appendChild(el('span', 'ti', hit ? hit.titel : (titles ? 'nicht gefunden' : '')));
-      box.appendChild(tile);
-    });
-    if (songs.length > TILES) { box.appendChild(el('p', 'muted', '+ ' + (songs.length - TILES) + ' weitere unter „Mehr“')); }
-    markTiles(state && state.song ? state.song.nummer : '');
-  }
-  function markTiles(number) {
-    Array.prototype.forEach.call(document.querySelectorAll('#planTiles .tile'), function (t) {
-      t.classList.toggle('on', number !== '' && t.dataset.number === String(number));
+      var item = el('li', titles && !hit ? 'missing' : '');
+      var pick = el('button', 'planpick');
+      pick.type = 'button';
+      pick.dataset.query = String(number);
+      pick.appendChild(el('span', 'no', hit ? String(hit.nummer) : String(number)));
+      pick.appendChild(el('span', 'ti', hit ? hit.titel : (titles ? 'nicht gefunden' : '')));
+      item.appendChild(pick);
+      item.appendChild(smallBtn('×', 'Aus der Liste nehmen', { planDel: String(i) }));
+      box.appendChild(item);
     });
   }
-  on('planTiles', 'click', function (e) {
-    var tile = e.target.closest('.tile');
-    if (!tile || tile.classList.contains('missing')) { return; }
-    request('POST', '/api/search', { text: tile.dataset.query }).then(function (data) {
-      var song = data.songs && data.songs[0];
-      if (!song) { toast('Lied nicht gefunden', true); return; }
-      return act('select', { rowid: Number(song.rowid) });
-    }).catch(function (err) { if (err && err.message !== 'Bitte anmelden.') { toast(err.message, true); } });
-  });
-
   /* Titel zu den vorgemerkten Nummern (aus der Liederliste auf dem Server) */
-  var planTitlesSig = null, planTitlesSeq = 0;
   function loadPlanTitles(songs) {
     var sig = JSON.stringify(songs);
     if (sig === planTitlesSig) { return; }
     planTitlesSig = sig;
-    var box = $('planList');
-    renderTiles(songs, null);
-    if (!songs.length) { box.hidden = true; box.textContent = ''; return; }
     var seq = ++planTitlesSeq;
+    drawPlanList(songs, null);
+    if (!songs.length) { return; }
     request('POST', '/api/plan_titles', { songs: songs }).then(function (r) {
-      if (seq !== planTitlesSeq) { return; }
-      renderTiles(songs, r.index ? r.titles : null);
-      box.textContent = '';
-      if (!r.index) { box.hidden = true; return; }      // noch keine Liederliste auf dem Server: nur die Nummern
-      songs.forEach(function (number, i) {
-        var hit = r.titles[i];
-        var item = el('li', hit ? '' : 'missing', hit ? ('Nr. ' + hit.nummer + (hit.titel ? ' – ' + hit.titel : ''))
-          : (number + ' – nicht gefunden'));
-        box.appendChild(item);
-      });
-      box.hidden = false;
+      if (seq === planTitlesSeq) { drawPlanList(songs, r.index ? r.titles : null); }
     }).catch(function () { planTitlesSig = null; });
   }
   function loadOfflinePlans() {
@@ -1398,78 +1403,41 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     request('GET', '/api/plan').then(function (r) { renderPlan(r.pending || r.last || { songs: [] }); }).catch(function () {});
   }
   function sendPlan() {
-    loadPlanTitles(planSongs());
+    planHold = Date.now() + 4000;
     return act('plan_set', { songs: planSongs() }, true).then(function (r) {
       if (r && r.queued) { offlinePlanAt = 0; toast('Vorgemerkt – wird beim nächsten Start übernommen'); }
-      delete $('planLines').dataset.dirty;
-    });
+    }).catch(function (err) { toast(err.message, true); });
   }
-
-  /* Vormerkliste: ein einzelner Buchstabe in der aktuellen Zeile zeigt alle Nummern damit zur Auswahl */
-  var planSuggestSeq = 0, planSuggestTimer = null;
-  function planCurrentLine() {
-    var ta = $('planLines'), pos = ta.selectionStart || 0, v = ta.value;
-    var start = v.lastIndexOf('\n', pos - 1) + 1, end = v.indexOf('\n', pos);
-    if (end < 0) { end = v.length; }
-    return { start: start, end: end, text: v.slice(start, end).trim() };
-  }
-  function hidePlanSuggest() {
-    planSuggestSeq += 1;
-    $('planSuggest').hidden = true;
-    $('planSuggest').textContent = '';
-  }
-  function planSuggest() {
-    var line = planCurrentLine(), box = $('planSuggest');
-    if (!/^[a-zA-Z]$/.test(line.text)) { hidePlanSuggest(); return; }
-    var seq = ++planSuggestSeq;
-    request('POST', '/api/search', { text: line.text }).then(function (data) {
-      if (seq !== planSuggestSeq) { return; }
-      box.textContent = '';
-      box.dataset.start = String(line.start);
-      box.dataset.end = String(line.end);
-      (data.songs || []).forEach(function (song) {
-        var item = el('li');
-        var btn = el('button');
-        btn.appendChild(el('span', 'no', String(song.nummer)));
-        btn.appendChild(document.createTextNode(song.titel || ''));
-        btn.type = 'button';
-        btn.dataset.nummer = String(song.nummer);
-        item.appendChild(btn);
-        box.appendChild(item);
-      });
-      if (!(data.songs || []).length) { box.appendChild(el('li', 'muted', 'Keine Nummern mit „' + line.text + '“')); }
-      if (data.more) { box.appendChild(el('li', 'muted', 'Weitere Nummern – bitte genauer eingeben')); }
-      box.hidden = false;
-    }).catch(function () { hidePlanSuggest(); });
-  }
-  function planPick(nummer) {
-    var box = $('planSuggest'), ta = $('planLines');
-    var start = Number(box.dataset.start), end = Number(box.dataset.end), v = ta.value;
-    ta.value = v.slice(0, start) + nummer + v.slice(end);
-    ta.dataset.dirty = '1';
-    hidePlanSuggest();
-    ta.focus();
-    ta.setSelectionRange(start + nummer.length, start + nummer.length);
-    sendPlan().then(function () { renderPlan({ songs: planSongs() }); }).catch(function (err) { toast(err.message, true); });
-  }
-
-  /* Treffer der Suche vormerken, solange das Programm aus ist */
+  /* Treffer der Suche vormerken (das „+“ in der Trefferliste) */
   function planAdd(nummer, keepResults) {
     if (!nummer) { return; }
-    var songs = planSongs();
-    songs.push(nummer);
-    $('planLines').value = songs.join('\n');
-    $('planLines').dataset.dirty = '1';
-    $('planCount').textContent = songs.length;
-    $('planCount').hidden = false;
-    if (!keepResults) {
-      setPlanOpen(true);
-      hideResults();
-      $('q').value = '';
-    }
-    sendPlan().then(function () { toast('Nr. ' + nummer + ' vorgemerkt'); })
-      .catch(function (err) { toast(err.message, true); });
+    var key = String(nummer).toLowerCase();
+    if (planSongsList.some(function (n) { return String(n).toLowerCase() === key; })) { toast('Nr. ' + nummer + ' ist schon vorgemerkt'); return; }
+    planSongsList.push(String(nummer));
+    drawPlan();
+    if (!keepResults) { hideResults(); $('q').value = ''; }
+    sendPlan().then(function () { toast('Nr. ' + nummer + ' vorgemerkt'); });
   }
+  on('planBtn', 'click', function () { setPlanOpen(!planOpen); });
+  on('planClear', 'click', function () { planSongsList = []; drawPlan(); sendPlan(); });
+  on('planList', 'click', function (e) {
+    var del = e.target.closest('button[data-plan-del]');
+    if (del) {
+      planSongsList.splice(Number(del.dataset.planDel), 1);
+      drawPlan();
+      sendPlan();
+      return;
+    }
+    var pick = e.target.closest('button.planpick');
+    if (!pick) { return; }
+    if (document.body.classList.contains('offline')) { $('q').value = pick.dataset.query; $('q').dispatchEvent(new Event('input')); setPlanOpen(false); return; }
+    request('POST', '/api/search', { text: pick.dataset.query }).then(function (data) {
+      var song = data.songs && data.songs[0];
+      if (!song) { toast('Lied nicht gefunden', true); return; }
+      setPlanOpen(false);
+      return act('select', { rowid: Number(song.rowid) });
+    }).catch(function (err) { if (err && err.message !== 'Bitte anmelden.') { toast(err.message, true); } });
+  });
 
   function setPauseOpen(open) {
     pauseOpen = open;
@@ -1594,25 +1562,107 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   });
 
-  on('prevBtn', 'click', function () { actQuiet('gallery_step', { delta: -1 }); });
-  on('nextBtn', 'click', function () { actQuiet('gallery_step', { delta: 1 }); });
-  on('galleryCloseBtn', 'click', function () { actQuiet('gallery_close'); });
   on('thumbs', 'click', function (e) {
-    var mv = e.target.closest('button[data-mv]');
-    if (mv) {
-      e.stopPropagation();
-      var from = Number(mv.dataset.mv);
-      actQuiet('images_move', { index: from, to: from + Number(mv.dataset.dir) });
-      return;
-    }
     var del = e.target.closest('button[data-del]');
     if (del) {
       e.stopPropagation();
       if (window.confirm('Dieses Bild entfernen?')) { actQuiet('images_remove', { index: Number(del.dataset.del) }); }
       return;
     }
+    if (dragJustEnded) { return; }
     var tile = e.target.closest('.thumb');
     if (tile) { actQuiet('images_open', { index: Number(tile.dataset.index) }); }
+  });
+  /* Ablage (Hinzufügen, Termine, Vorgemerkte) unter den Bildern ein-/ausklappen */
+  function setAblage(open) {
+    $('ablage').hidden = !open;
+    $('ablageToggle').classList.toggle('open', open);
+    $('ablageToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('noImages').hidden = $('thumbs').children.length > 0 || !open;
+    try { localStorage.setItem('lm-ablage', open ? 'open' : 'closed'); } catch (e) {}
+  }
+  on('ablageToggle', 'click', function () { setAblage($('ablage').hidden); });
+  on('galleryInfo', 'click', function () { setAblage($('ablage').hidden); });
+  try { setAblage(localStorage.getItem('lm-ablage') === 'open'); } catch (e) { setAblage(false); }
+
+  /* Textgröße */
+  var baseFs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 16;
+  var baseFsSmall = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs-small')) || 14;
+  function setTextSize(factor) {
+    document.documentElement.style.setProperty('--fs', (baseFs * factor) + 'px');
+    document.documentElement.style.setProperty('--fs-small', (baseFsSmall * factor) + 'px');
+    Array.prototype.forEach.call(document.querySelectorAll('#sizeSeg button'), function (b) {
+      b.classList.toggle('on', Number(b.dataset.size) === factor);
+    });
+    try { localStorage.setItem('lm-size', String(factor)); } catch (e) {}
+  }
+  on('sizeSeg', 'click', function (e) {
+    var b = e.target.closest('button[data-size]');
+    if (b) { setTextSize(Number(b.dataset.size)); }
+  });
+  try { setTextSize(Number(localStorage.getItem('lm-size')) || 1); } catch (e) { setTextSize(1); }
+  on('foldResetBtn', 'click', function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('lm-fold-') === 0 || k === 'lm-ablage') { localStorage.removeItem(k); } });
+    } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('details[data-fold]'), function (d) { d.open = false; });
+    setAblage(false);
+    toast('Ansicht zurückgesetzt');
+  });
+
+  /* Bilder ziehen: Finger kurz halten, dann ziehen (Maus: einfach ziehen) – ändert die Reihenfolge */
+  var dragState = null, dragJustEnded = false;
+  function thumbUnder(x, y, except) {
+    var hit = null;
+    Array.prototype.forEach.call($('thumbs').children, function (t) {
+      if (t === except) { return; }
+      var r = t.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { hit = t; }
+    });
+    return hit;
+  }
+  function endDrag(apply) {
+    if (!dragState) { return; }
+    clearTimeout(dragState.timer);
+    var d = dragState;
+    dragState = null;
+    d.tile.classList.remove('dragging');
+    d.tile.style.transform = '';
+    Array.prototype.forEach.call($('thumbs').children, function (t) { t.classList.remove('over'); });
+    if (d.active) {
+      dragJustEnded = true;
+      setTimeout(function () { dragJustEnded = false; }, 350);
+      if (apply && d.over !== d.from) { actQuiet('images_move', { index: d.from, to: d.over }); }
+    }
+  }
+  $('thumbs').addEventListener('pointerdown', function (e) {
+    var tile = e.target.closest('.thumb');
+    if (!tile || e.target.closest('button[data-del]') || (e.pointerType === 'mouse' && e.button !== 0)) { return; }
+    var from = Number(tile.dataset.index);
+    dragState = { tile: tile, from: from, over: from, x: e.clientX, y: e.clientY, active: false, pid: e.pointerId, touch: e.pointerType !== 'mouse' };
+    dragState.timer = setTimeout(function () {
+      if (!dragState) { return; }
+      dragState.active = true;
+      tile.classList.add('dragging');
+      if (navigator.vibrate) { navigator.vibrate(12); }
+    }, dragState.touch ? 380 : 0);
+  });
+  $('thumbs').addEventListener('pointermove', function (e) {
+    var d = dragState;
+    if (!d) { return; }
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) { if (d.touch) { endDrag(false); } else { d.active = true; d.tile.classList.add('dragging'); } }
+      return;
+    }
+    d.tile.style.transform = 'translate(' + (e.clientX - d.x) + 'px,' + (e.clientY - d.y) + 'px)';
+    var over = thumbUnder(e.clientX, e.clientY, d.tile);
+    Array.prototype.forEach.call($('thumbs').children, function (t) { t.classList.toggle('over', t === over); });
+    d.over = over ? Number(over.dataset.index) : d.from;
+  });
+  $('thumbs').addEventListener('touchmove', function (e) { if (dragState && dragState.active) { e.preventDefault(); } }, { passive: false });
+  $('thumbs').addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) {
+    $('thumbs').addEventListener(type, function () { endDrag(type === 'pointerup'); });
   });
   on('dateList', 'click', function (e) {
     var b = e.target.closest('button');
@@ -1722,20 +1772,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('lines', 'change', function () { sendPauseSettings().catch(function (err) { toast(err.message, true); }); });
   on('endTime', 'change', function () { sendPauseSettings().catch(function (err) { toast(err.message, true); }); });
   on('pauseTitle', 'click', function () { setPauseOpen(!pauseOpen); });
-  on('planTitle', 'click', function () { setPlanOpen(!planOpen); });
-  on('planChevron', 'click', function () { setPlanOpen(!planOpen); });
-  on('planLines', 'input', function () {
-    $('planLines').dataset.dirty = '1';
-    clearTimeout(planSuggestTimer);
-    planSuggestTimer = setTimeout(planSuggest, 200);
-  });
-  on('planLines', 'click', function () { clearTimeout(planSuggestTimer); planSuggestTimer = setTimeout(planSuggest, 200); });
-  on('planSuggest', 'mousedown', function (e) { e.preventDefault(); });   // Textfeld behält den Fokus (kein vorzeitiges Speichern)
-  on('planSuggest', 'click', function (e) {
-    var btn = e.target.closest('button[data-nummer]');
-    if (btn) { planPick(btn.dataset.nummer); }
-  });
-  on('planLines', 'change', function () { sendPlan().catch(function (err) { toast(err.message, true); }); });
   on('pauseChevron', 'click', function () { setPauseOpen(!pauseOpen); });
   on('pauseBtn', 'click', function () {
     sendPauseSettings().then(function () { return act('pause_toggle'); }).catch(function (err) { toast(err.message, true); });
@@ -2757,7 +2793,7 @@ function browser_api(string $api): void {
             }
         }
         if (!$ok || strlen($name) > 80) {
-            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), PDF, Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
+            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), PDF, PowerPoint, Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
         }
         $data = read_body(MAX_UPLOAD);
         if ($data === '') {
