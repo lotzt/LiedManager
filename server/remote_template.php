@@ -205,6 +205,11 @@ function db(): PDO {
         create_inbox($db);                  // Update von einer älteren remote.php
     }
     try {
+        $db->query('SELECT pos FROM lm_rm_inbox LIMIT 1');
+    } catch (PDOException $e) {
+        $db->exec('ALTER TABLE lm_rm_inbox ADD COLUMN pos BIGINT NOT NULL DEFAULT 0');   // Update: Reihenfolge der Vorgemerkten
+    }
+    try {
         $db->query('SELECT dev FROM lm_rm_jobs LIMIT 1');
     } catch (PDOException $e) {
         create_devices($db);                // Update: mehrere Computer
@@ -397,6 +402,11 @@ function store_report(PDO $db, array $in): void {
     $db->exec('DELETE FROM lm_rm_reports WHERE id <= (SELECT m FROM (SELECT MAX(id) - ' . REPORT_MAX . ' AS m FROM lm_rm_reports) x)');
 }
 
+/** Termin eines vorgemerkten Namens („@2026-12-20@film.mp4“ → „2026-12-20“, sonst leer). */
+function inbox_day(string $name): string {
+    return preg_match('/^@(\d{4}-\d{2}-\d{2})@/', $name, $m) ? $m[1] : '';
+}
+
 function inbox_pending(PDO $db): int {
     $q = $db->prepare('SELECT COUNT(*) FROM lm_rm_inbox WHERE dev = ?');
     $q->execute([cur_dev()]);
@@ -447,6 +457,7 @@ function queue_upload(PDO $db, string $name, string $data): void {
             . 'damit die vorgemerkten Bilder abgeholt werden.');
     }
     $db->prepare('INSERT INTO lm_rm_inbox (created, name, body, dev) VALUES (?, ?, ?, ?)')->execute([time(), $name, $data, cur_dev()]);
+    $db->prepare('UPDATE lm_rm_inbox SET pos = id WHERE id = ?')->execute([(int)$db->lastInsertId()]);
     json_out(['queued' => true, 'added' => 0, 'failed' => 0, 'pending' => inbox_pending($db)], 202);
 }
 
@@ -990,6 +1001,13 @@ function browser_api(string $api): void {
         json_out(['devices' => $list, 'current' => cur_dev()]);
     }
 
+    if ($api === 'plans_last' && $method === 'GET') {
+        // Termine der Bilderfolgen, wie sie das Programm zuletzt gemeldet hat (zum Ansehen, wenn es aus ist)
+        $q = $db->prepare('SELECT state FROM lm_rm_devices WHERE name = ?');
+        $q->execute([cur_dev()]);
+        $state = json_decode((string)$q->fetchColumn(), true);
+        json_out(['plans' => is_array($state) && is_array($state['plans'] ?? null) ? $state['plans'] : []]);
+    }
     if ($api === 'state' && $method === 'GET') {
         $q = $db->prepare('SELECT alive, state FROM lm_rm_devices WHERE name = ?');
         $q->execute([cur_dev()]);
@@ -1046,7 +1064,7 @@ function browser_api(string $api): void {
 
     if ($api === 'inbox' && $method === 'GET') {
         // vorgemerkte Bilder (Programm war aus): Anzahl und Liste für die Vorschau auf der Website
-        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY id');
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
         $q->execute([cur_dev()]);
         $items = array_map(function ($row) { return ['id' => (int)$row['id'], 'name' => (string)$row['name']]; },
             $q->fetchAll(PDO::FETCH_ASSOC));
@@ -1077,6 +1095,62 @@ function browser_api(string $api): void {
         $args = json_decode(read_body(MAX_JSON), true);
         $db->prepare('DELETE FROM lm_rm_inbox WHERE id = ? AND dev = ?')
             ->execute([(int)(is_array($args) ? ($args['id'] ?? 0) : 0), cur_dev()]);
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_move' && $method === 'POST') {
+        // Reihenfolge innerhalb eines Termins (oder der Sofort-Dateien) ändern: Nachbar mit gleichem Termin tauschen
+        $args = json_decode(read_body(MAX_JSON), true);
+        $id = (int)(is_array($args) ? ($args['id'] ?? 0) : 0);
+        $dir = (is_array($args) && (int)($args['dir'] ?? 0) > 0) ? 1 : -1;
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
+        $q->execute([cur_dev()]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        $at = -1;
+        foreach ($rows as $i => $row) {
+            if ((int)$row['id'] === $id) {
+                $at = $i;
+            }
+        }
+        if ($at >= 0) {
+            $day = inbox_day((string)$rows[$at]['name']);
+            for ($j = $at + $dir; $j >= 0 && $j < count($rows); $j += $dir) {
+                if (inbox_day((string)$rows[$j]['name']) === $day) {
+                    $tmp = $rows[$at];
+                    $rows[$at] = $rows[$j];
+                    $rows[$j] = $tmp;
+                    $set = $db->prepare('UPDATE lm_rm_inbox SET pos = ? WHERE id = ? AND dev = ?');
+                    foreach ($rows as $i => $row) {
+                        $set->execute([$i + 1, (int)$row['id'], cur_dev()]);
+                    }
+                    break;
+                }
+            }
+        }
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_date' && $method === 'POST') {
+        // Termin aller Dateien einer Gruppe ändern (leer = sofort in die Ablage)
+        $args = json_decode(read_body(MAX_JSON), true);
+        $from = is_array($args) ? (string)($args['from'] ?? '') : '';
+        $to = is_array($args) ? (string)($args['to'] ?? '') : '';
+        if (($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) || ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to))) {
+            fail(400, 'Ungültiges Datum.');
+        }
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ?');
+        $q->execute([cur_dev()]);
+        $set = $db->prepare('UPDATE lm_rm_inbox SET name = ? WHERE id = ? AND dev = ?');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $name = (string)$row['name'];
+            if (inbox_day($name) !== $from) {
+                continue;
+            }
+            $plain = $from === '' ? $name : substr($name, 12);        // „@JJJJ-MM-TT@“ sind 12 Zeichen
+            $new = ($to === '' ? '' : '@' . $to . '@') . $plain;
+            if (strlen($new) > 80) {
+                $new = ($to === '' ? '' : '@' . $to . '@') . substr($plain, -(80 - ($to === '' ? 0 : 12)));
+            }
+            $set->execute([$new, (int)$row['id'], cur_dev()]);
+        }
         json_out(['pending' => inbox_pending($db)]);
     }
     if ($api === 'pause' && $method === 'GET') {
@@ -1250,7 +1324,7 @@ function app_api(): void {
     }
 
     if ($action === 'inbox_get') {
-        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY id LIMIT 1');
+        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id LIMIT 1');
         $q->execute([cur_dev()]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         json_out(['item' => $row ? ['id' => (int)$row['id'], 'name' => $row['name'],

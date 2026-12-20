@@ -16,12 +16,14 @@ from PyQt6.QtGui import (
     QColor, QCursor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PyQt6.QtWidgets import (
+    QSlider,
     QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMenu, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 from paths import user_data_dir
 from services import media_kinds, pdf_pages
+from ui.reorder import ReorderMixin
 from ui import theme as t
 from ui import widgets as w
 from ui.tooltip import show_tip
@@ -104,6 +106,12 @@ def media_thumb_image(kind: str, name: str, width: int = THUMB_W * THUMB_DPR, he
     painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, label)
     painter.end()
     return image
+
+
+def format_clock(milliseconds) -> str:
+    """Millisekunden als „m:ss“."""
+    seconds = max(0, int(milliseconds)) // 1000
+    return f"{seconds // 60}:{seconds % 60:02d}"
 
 
 def natural_key(name: str):
@@ -291,7 +299,7 @@ class _ThumbDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class _ThumbList(w.SmoothListWidget):
+class _ThumbList(ReorderMixin, w.SmoothListWidget):
     """Vorschau-Liste mit sanftem Mausrad-Scrollen.
 
     * Ein Rastschritt am Mausrad bewegt die Liste nur um etwa ein drittel Bild und gleitet ruhig nach (statt zu springen).
@@ -299,6 +307,7 @@ class _ThumbList(w.SmoothListWidget):
     * Ein Klick oder Doppelklick auf ein halb sichtbares Bild scrollt die Liste NICHT mehr von allein;
       nur Pfeiltasten und das Programm selbst (neue Bilder, Entfernen) bringen das aktuelle Bild ins Sichtfeld.
     """
+    row_moved = pyqtSignal(int, int)            # Bild per Maus an eine andere Stelle gezogen (von, nach)
     remove_requested = pyqtSignal()
     remove_row_requested = pyqtSignal(int)      # ✕ auf einem Bild geklickt
     escape_requested = pyqtSignal()
@@ -322,7 +331,7 @@ class _ThumbList(w.SmoothListWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setStyleSheet("QListWidget { background: transparent; border: 0; outline: 0; }")
         self.viewport().setStyleSheet("background: transparent;")
-        self.setDragEnabled(False)
+        self._reorder_setup()                # Bilder per Maus ziehen ändert die Reihenfolge
 
     def wheelEvent(self, event):
         event.ignore()                      # das Mausrad gehört dem äußeren Feld (Kameras + Bilder scrollen zusammen)
@@ -434,6 +443,9 @@ class ImagesPanel(QWidget):
     escape_requested = pyqtSignal()
     images_changed = pyqtSignal()
     plan_requested = pyqtSignal()        # „Termin“-Knopf: Bilderfolgen planen
+    audio_toggle_requested = pyqtSignal()   # Musik-Leiste: Pause/Weiter
+    audio_stop_requested = pyqtSignal()
+    audio_seek_requested = pyqtSignal(int)  # Millisekunden
     order_changed = pyqtSignal()         # Reihenfolge der Folge wurde geändert (Beamer-Galerie muss mitziehen)
 
     def __init__(self, parent=None):
@@ -461,6 +473,42 @@ class ImagesPanel(QWidget):
         self._header = header
         layout.addLayout(header)
 
+        # Musik-Leiste: erscheint, solange auf dem Beamer eine Musikdatei der Folge läuft
+        self.music_bar = QWidget()
+        music = QVBoxLayout(self.music_bar)
+        music.setContentsMargins(0, 0, 0, 0)
+        music.setSpacing(4)
+        self.music_name = QLabel()
+        self.music_name.setStyleSheet(t.caption_style())
+        music.addWidget(self.music_name)
+        music_row = QHBoxLayout()
+        music_row.setSpacing(8)
+        self.music_play = QPushButton("⏸")
+        self.music_stop = QPushButton("■")
+        for button, tip in ((self.music_play, "Musik anhalten / fortsetzen"), (self.music_stop, "Musik stoppen")):
+            button.setFixedSize(30, 30)
+            button.setToolTip(tip)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(t.pill_button_style(radius=15, font_size=13) + "QPushButton { padding: 0; }")
+            music_row.addWidget(button)
+        self.music_slider = QSlider(Qt.Orientation.Horizontal)
+        self.music_slider.setRange(0, 1000)
+        self.music_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        music_row.addWidget(self.music_slider, 1)
+        self.music_time = QLabel("0:00 / 0:00")
+        self.music_time.setStyleSheet(t.hint_style())
+        music_row.addWidget(self.music_time)
+        music.addLayout(music_row)
+        self._music_length = 0
+        self._music_seeking = False
+        self.music_play.clicked.connect(self.audio_toggle_requested)
+        self.music_stop.clicked.connect(self.audio_stop_requested)
+        self.music_slider.sliderPressed.connect(lambda: setattr(self, "_music_seeking", True))
+        self.music_slider.sliderReleased.connect(self._music_seek_released)
+        self.music_bar.hide()
+        layout.addWidget(self.music_bar)
+
         # Leerer Zustand: gleiche Optik wie ein freier Kamera-Platz
         self.empty_label = QLabel("Bilder oder Ordner\nhierher ziehen")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -475,6 +523,7 @@ class ImagesPanel(QWidget):
         self.list.itemDoubleClicked.connect(lambda item: self.open_requested.emit(self.list.row(item)))
         self.list.remove_requested.connect(self.remove_selected)
         self.list.remove_row_requested.connect(self.remove_row)
+        self.list.row_moved.connect(self.move_row)
         self.list.escape_requested.connect(self.escape_requested)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._show_menu)
@@ -538,7 +587,7 @@ class ImagesPanel(QWidget):
                     pixmap = make_thumbnail(image)
                 item = QListWidgetItem()
                 item.setData(Qt.ItemDataRole.UserRole, pixmap)
-                item.setToolTip(f"{os.path.basename(path)}\nDoppelklick: anzeigen · ✕ oben rechts: entfernen · Esc: schließen")
+                item.setToolTip(f"{os.path.basename(path)}\nDoppelklick: anzeigen · ziehen: Reihenfolge ändern · ✕ oben rechts: entfernen · Esc: schließen")
                 self.list.addItem(item)
                 self._paths.append(path)
                 if first_new_row is None:
@@ -552,6 +601,25 @@ class ImagesPanel(QWidget):
             self.list.scroll_to_row(first_new_row)
             self._after_change()
         return added, failed
+
+    def set_audio_state(self, state) -> None:
+        """Zeigt Name, Zeit und Knöpfe der laufenden Musik; ``None`` blendet die Leiste aus."""
+        if not state:
+            self.music_bar.hide()
+            return
+        name, position, length, playing = state
+        self._music_length = max(0, int(length))
+        self.music_name.setText(f"♪ {name}")
+        self.music_play.setText("⏸" if playing else "▶")
+        if not self._music_seeking:
+            self.music_slider.setValue(round(position * 1000 / self._music_length) if self._music_length else 0)
+        self.music_time.setText(f"{format_clock(position)} / {format_clock(length)}")
+        self.music_bar.show()
+
+    def _music_seek_released(self) -> None:
+        self._music_seeking = False
+        if self._music_length:
+            self.audio_seek_requested.emit(round(self.music_slider.value() * self._music_length / 1000))
 
     def remove_selected(self) -> None:
         row = self.list.currentRow()

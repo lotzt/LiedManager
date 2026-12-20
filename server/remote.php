@@ -102,12 +102,6 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
       <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     </div>
-    <nav id="tabs" class="tabs" aria-label="Bereiche">
-      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>Lied</span></button>
-      <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="M21 16.5l-5-5-8.5 8"/></svg><span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
-      <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.4l1.4-2h6.4l1.4 2H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.4"/></svg><span>Kamera</span></button>
-      <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Mehr</span></button>
-    </nav>
     <div class="status">
       <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
       <span id="conn" class="chip" title="Verbindung zum Programm">verbunden</span>
@@ -156,89 +150,19 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
 
     </div>
 
-    <div class="card">
-      <div class="caption">Aufnahme</div>
-<div id="recPanel" class="panel">
-        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
-        <div class="grow recmid">
-          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
-                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
-          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
-        </div>
-        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-      </div>
-    </div>
-    <div class="card nopad">
-    <section id="pausePanel" class="pause">
-      <div class="pauseHead">
-        <button id="pauseTitle" class="ptitle" type="button" title="Klicken: Ansagen ein- oder ausklappen">Pausentimer</button>
-        <input id="endTime" class="timeedit" type="time" aria-label="Endzeit der Pause" title="Endzeit der Pause (Uhrzeit ändern)">
-        <button id="pauseBtn" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="i-pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg></span></button>
-        <button id="pauseChevron" class="chev" type="button" title="Ansagen ein- oder ausklappen" aria-label="Ansagen ein- oder ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      </div>
-      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen – weitere Zeilen werden nur vorgemerkt" aria-label="Ansagen"
-                title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
-      <p id="linesExtra" class="muted" hidden></p>
-      <p id="pauseOffline" class="muted" hidden></p>
-    </section>
-    </div>
-  </section>
-
-  <section id="tab-camera" class="tabpage" hidden>
-    <div id="cams" class="card">
-      <div class="caption">Kameras</div>
-      <div id="camList"></div>
-      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
-    </div>
-    <div id="atemCard" class="card" hidden>
-      <div class="caption">ATEM-Mischer schalten</div>
-      <div class="row">
-        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
-        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
-        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
-      </div>
-    </div>
-    <div id="mixerCard" class="card" hidden>
-      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
-      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
-      <div id="mixerList"></div>
-      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
-    </div>
-  </section>
-
-  <section id="tab-images" class="tabpage" hidden>
-    <div class="card">
-      <div class="caption">Beamer-Galerie</div>
+    <details class="card fold" id="galleryFold" data-fold="gallery" open>
+      <summary>Bilder auf dem Beamer</summary>
+    <div id="galleryCard">
       <div id="galleryInfo" class="muted">Keine Bilder</div>
-      <div class="row">
+      <div class="row oneline">
         <button id="prevBtn" class="pill" title="Vorheriges Bild"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Zurück</span></button>
         <button id="nextBtn" class="pill" title="Nächstes Bild"><span>Weiter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        <button id="galleryCloseBtn" class="pill" title="Galerie auf dem Beamer schließen">Schließen</button>
+        <button id="galleryCloseBtn" class="pill" title="Schließt das Bild auf dem Beamer">Schließen</button>
       </div>
-    </div>
-    <div class="card">
-      <div class="caption">Abgelegte Bilder – antippen zeigt auf dem Beamer</div>
       <div id="thumbs" class="thumbs"></div>
-      <p id="noImages" class="muted">Noch keine Bilder. Lade welche vom Handy hoch.</p>
-      <div id="dateList" class="datelist" hidden></div>
-      <p id="queueNote" class="muted" hidden></p>
-      <div id="queueThumbs" class="thumbs queued" hidden></div>
-      <div class="row">
-        <label class="pill filebtn" title="Bilder, PDFs, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,audio/*,video/*" multiple hidden>
-        </label>
-        <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
-          <span>Für Termin</span> <input id="uploadDate" type="date">
-        </label>
-        <button id="clearBtn" class="pill" title="Alle abgelegten Bilder entfernen">Alle entfernen</button>
-      </div>
-      <div class="row" id="queueRow" hidden>
-        <button id="queueClearBtn" class="pill" title="Vorgemerkte Bilder auf dem Server verwerfen">Vorgemerkte verwerfen</button>
-      </div>
+      <p id="noImages" class="muted">Noch keine Bilder – unter „Vorbereiten“ ablegen.</p>
     </div>
-  </section>
-
-  <section id="tab-more" class="tabpage" hidden>
+    </details>
     <div class="card nopad">
     <section id="planPanel" class="pause closed">
       <div class="pauseHead">
@@ -256,21 +180,89 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         zeigt alle Nummern damit zur Auswahl.</p>
     </section>
     </div>
-    <div id="reportsCard" class="card" hidden>
+    <div class="card nopad">
+    <section id="pausePanel" class="pause">
+      <div class="pauseHead">
+        <button id="pauseTitle" class="ptitle" type="button" title="Klicken: Ansagen ein- oder ausklappen">Pausentimer</button>
+        <input id="endTime" class="timeedit" type="time" aria-label="Endzeit der Pause" title="Endzeit der Pause (Uhrzeit ändern)">
+        <button id="pauseBtn" class="round" title="Pausentimer starten" aria-label="Pausentimer starten oder beenden"><span class="i-play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span><span class="i-pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg></span></button>
+        <button id="pauseChevron" class="chev" type="button" title="Ansagen ein- oder ausklappen" aria-label="Ansagen ein- oder ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <textarea id="lines" rows="11" cols="50" wrap="off" spellcheck="false" hidden placeholder="Ansagen – weitere Zeilen werden nur vorgemerkt" aria-label="Ansagen"
+                title="Ansagen für die Pausenfolie – eine Zeile pro Ansage"></textarea>
+      <p id="linesExtra" class="muted" hidden></p>
+      <p id="pauseOffline" class="muted" hidden></p>
+    </section>
+    </div>
+    <details class="card fold" data-fold="upload">
+      <summary>Bilder, PDFs, Musik und Videos ablegen<span id="imgBadge" class="badge" hidden>0</span></summary>
+      <div id="dateList" class="datelist" hidden></div>
+      <p id="queueNote" class="muted" hidden></p>
+      <div id="queueThumbs" class="thumbs queued" hidden></div>
+      <div class="row">
+        <label class="pill filebtn" title="Bilder, PDFs, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept="image/*,application/pdf,audio/*,video/*" multiple hidden>
+        </label>
+        <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
+          <span>Für Termin</span> <input id="uploadDate" type="date">
+        </label>
+        <button id="clearBtn" class="pill" title="Alle abgelegten Bilder entfernen">Alle entfernen</button>
+      </div>
+      <div class="row" id="queueRow" hidden>
+        <button id="queueClearBtn" class="pill" title="Vorgemerkte Bilder auf dem Server verwerfen">Vorgemerkte verwerfen</button>
+      </div>
+    </details>
+    <details class="card fold" id="recFold" data-fold="rec" open>
+      <summary>Aufnahme</summary>
+<div id="recPanel" class="panel">
+        <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
+        <div class="grow recmid">
+          <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
+                 title="Name des Predigers – steht im Dateinamen der Aufnahme (Datum Prediger)">
+          <span id="recTime" class="rectime" title="Dauer der laufenden Aufnahme">00:00</span>
+        </div>
+        <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      </div>
+    </details>
+    <details class="card fold" id="camFold" data-fold="camera">
+      <summary>Kamera &amp; Mischer</summary>
+    <div id="cams">
+      <div id="camList"></div>
+      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
+    </div>
+    <div id="atemCard" hidden>
+      <div class="caption">ATEM-Mischer schalten</div>
+      <div class="row">
+        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
+        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
+        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
+      </div>
+    </div>
+    <div id="mixerCard" hidden>
+      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
+      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
+      <div id="mixerList"></div>
+      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
+    </div>
+    </details>
+    <details class="card fold" data-fold="more">
+      <summary>Mehr</summary>
+    <div id="reportsCard" class="sub" hidden>
       <div class="caption">Gemeldete Probleme</div>
       <div id="reportsList"></div>
       <div class="row"><button id="reportsClearBtn" class="pill" title="Alle gemeldeten Probleme löschen">Liste leeren</button></div>
     </div>
-    <div class="card">
+    <div class="sub">
       <div class="caption">Datenbank-Abgleich</div>
       <p id="syncStatus" class="muted">–</p>
       <div class="row"><button id="syncBtn" class="pill" title="Änderungen mit den anderen Geräten abgleichen">Jetzt abgleichen</button></div>
     </div>
-    <div class="card">
+    <div class="sub">
       <div class="caption">Programm</div>
       <p id="versionLabel" class="muted"></p>
       <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
     </div>
+    </details>
   </section>
 </div>
 
@@ -430,7 +422,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
 body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
-body.offline #pauseBtn, body.offline #tab-camera, body.offline #tab-images .card:first-child,
+body.offline #pauseBtn, body.offline #camFold, body.offline #recFold, body.offline #galleryCard,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
@@ -552,6 +544,29 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .planlist { margin: 10px 0; }
 .planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
 .sb { min-width: 32px; height: 32px; border-radius: 16px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; line-height: 1; padding: 0 8px; }
+.queued { display: block; }
+.qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; font-size: var(--fs-small); }
+.qhead strong { flex: 1 1 auto; }
+.qhead input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; width: auto; }
+.fold { padding: 0; }
+.fold > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--label); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.fold[open] > summary::after { transform: rotate(-135deg); }
+.fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.fold > :last-child { margin-bottom: 16px; }
+.fold .sub + .sub { margin-top: 14px; }
+.fold .sub, .fold #cams, .fold #atemCard, .fold #mixerCard { margin-top: 10px; }
+.fold #thumbs { margin-top: 10px; }
+.row.oneline { flex-wrap: nowrap; }
+.row.oneline .pill { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
+#pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
+#pauseBtn2 .i-pause { display: none; }
+#pauseBtn2.running .i-play { display: none; }
+#pauseBtn2.running .i-pause { display: flex; }
+#pauseBtn2 span { display: flex; }
+body.offline #pauseQuick { opacity: .4; pointer-events: none; }
 .datelist { margin: 10px 0; display: grid; gap: 10px; }
 .plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
@@ -761,7 +776,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       if (!reportsLoaded) { reportsLoaded = true; refreshReports(); }
     }).catch(function (err) {
       var offline = err.status === undefined || err.status === 503 || err.status === 504;
-      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); }
+      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); loadOfflinePlans(); }
     });
   }
   /* Bilder, die hochgeladen wurden, während das Programm nicht lief, warten auf dem Server */
@@ -810,6 +825,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   }
   var queueSig = '', queueUrls = [];
+  function queueParts(name) {
+    var m = /^@(\d{4}-\d{2}-\d{2})@(.*)$/.exec(name);
+    return m ? { day: m[1], plain: m[2] } : { day: '', plain: name };
+  }
+  function dayLabel(iso) {
+    var d = new Date(iso + 'T12:00:00');
+    return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+  }
   function renderQueue(items) {
     var sig = JSON.stringify(items || []);
     if (sig === queueSig) { return; }
@@ -819,25 +842,56 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     var box = $('queueThumbs');
     box.textContent = '';
     box.hidden = !(items && items.length);
+    var groups = {};
     (items || []).forEach(function (it) {
-      var tile = el('div', 'thumb');
-      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
-      var img = el('img');
-      img.alt = it.name;
-      var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi)$/i.test(it.name);
-      tile.appendChild(isMedia ? el('div', 'mediaTxt', it.name) : img);
-      var del = el('button', 'del', '×');
-      del.type = 'button';
-      del.title = 'Dieses Bild nicht mehr vormerken';
-      del.dataset.qdel = String(it.id);
-      tile.appendChild(del);
-      box.appendChild(tile);
-      if (isMedia) { return; }
-      request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
-        var url = URL.createObjectURL(blob);
-        queueUrls.push(url);
-        img.src = url;
-      }).catch(function () {});
+      var day = queueParts(it.name).day;
+      (groups[day] = groups[day] || []).push(it);
+    });
+    Object.keys(groups).sort().forEach(function (day) {     // „sofort“ (leer) zuerst, dann nach Datum
+      var group = groups[day];
+      var head = el('div', 'qhead');
+      head.appendChild(el('strong', '', day ? 'Für ' + dayLabel(day) : 'Sofort in die Ablage'));
+      head.appendChild(el('span', 'muted', group.length + (group.length === 1 ? ' Datei' : ' Dateien')));
+      var date = el('input');
+      date.type = 'date';
+      date.value = day;
+      date.title = day ? 'Termin dieser Dateien ändern (leeren: sofort in die Ablage)' : 'Diesen Dateien einen Termin geben';
+      date.dataset.qdate = day;
+      head.appendChild(date);
+      box.appendChild(head);
+      var grid = el('div', 'thumbs');
+      group.forEach(function (it, i) {
+        var plain = queueParts(it.name).plain;
+        var tile = el('div', 'thumb');
+        tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
+        var img = el('img');
+        img.alt = plain;
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf)$/i.test(plain);
+        tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
+        var del = el('button', 'del', '×');
+        del.type = 'button';
+        del.title = 'Dieses Bild nicht mehr vormerken';
+        del.dataset.qdel = String(it.id);
+        tile.appendChild(del);
+        tile.appendChild(el('span', 'no', String(i + 1)));
+        [-1, 1].forEach(function (dir) {
+          if ((dir < 0 && i === 0) || (dir > 0 && i === group.length - 1)) { return; }
+          var mv = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+          mv.type = 'button';
+          mv.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+          mv.dataset.qmv = String(it.id);
+          mv.dataset.dir = String(dir);
+          tile.appendChild(mv);
+        });
+        grid.appendChild(tile);
+        if (isMedia) { return; }
+        request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          queueUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      });
+      box.appendChild(grid);
     });
   }
   function refreshQueue() {
@@ -959,37 +1013,41 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     Object.keys(data).forEach(function (k) { b.dataset[k] = data[k]; });
     return b;
   }
-  function renderPlans(plans) {
-    var sig = JSON.stringify(plans || []);
+  function renderPlans(plans, stale) {
+    var sig = JSON.stringify(plans || []) + (stale ? 'x' : '');
     if (sig === planSig) { return; }
     planSig = sig;
     var box = $('dateList');
     box.textContent = '';
     box.hidden = !(plans && plans.length);
     if (!plans || !plans.length) { return; }
-    box.appendChild(el('div', 'caption', 'Geplante Termine'));
+    box.appendChild(el('div', 'caption', stale ? 'Geplante Termine (Stand vom letzten Programmstart – Bearbeiten geht nur bei laufendem Programm)' : 'Geplante Termine'));
     plans.forEach(function (p) {
       var card = el('div', 'plancard');
       var head = el('div', 'planhead');
       head.appendChild(el('strong', '', p.label + (p.loaded ? ' · geladen' : '')));
-      var date = el('input');
-      date.type = 'date';
-      date.value = p.date;
-      date.min = todayIso();
-      date.title = 'Termin auf ein anderes Datum legen';
-      date.dataset.planDate = p.date;
-      head.appendChild(date);
-      head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      if (!stale) {
+        var date = el('input');
+        date.type = 'date';
+        date.value = p.date;
+        date.min = todayIso();
+        date.title = 'Termin auf ein anderes Datum legen';
+        date.dataset.planDate = p.date;
+        head.appendChild(date);
+        head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      }
       card.appendChild(head);
       var list = el('ol', 'planfiles');
       (p.files || []).forEach(function (name, i) {
         var li = el('li');
         li.appendChild(el('span', 'fn', name));
-        var tools = el('span', 'ft');
-        tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
-        tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
-        tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
-        li.appendChild(tools);
+        if (!stale) {
+          var tools = el('span', 'ft');
+          tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
+          tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
+          tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
+          li.appendChild(tools);
+        }
         list.appendChild(li);
       });
       card.appendChild(list);
@@ -1331,6 +1389,9 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       box.hidden = false;
     }).catch(function () { planTitlesSig = null; });
   }
+  function loadOfflinePlans() {
+    request('GET', '/api/plans_last').then(function (r) { renderPlans(r.plans || [], true); }).catch(function () {});
+  }
   function loadOfflinePlan() {
     if (Date.now() - offlinePlanAt < 5000) { return; }
     offlinePlanAt = Date.now();
@@ -1489,15 +1550,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('logoutBtn', 'click', showLogin);
   on('escBtn', 'click', function () { actQuiet('escape'); });
 
-  function showTab(name) {
-    Array.prototype.forEach.call(document.querySelectorAll('.tab[data-tab]'), function (t) { t.classList.toggle('on', t.dataset.tab === name); });
-    Array.prototype.forEach.call(document.querySelectorAll('.tabpage'), function (p) { p.hidden = p.id !== 'tab-' + name; });
-    if (name === 'more' || name === 'song') { layoutLines(); }
-  }
-  on('tabs', 'click', function (e) {
-    var btn = e.target.closest('.tab[data-tab]');
-    if (btn) { showTab(btn.dataset.tab); }
-  });
+  function showTab() { layoutLines(); }          // es gibt nur noch eine Seite; die Bereiche klappen auf und zu
   on('songTitle', 'click', function () {
     if (!state || !state.song) { return; }
     $('q').value = String(state.song.nummer);
@@ -1599,13 +1652,26 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     if (thumb) { openViewer(thumb.querySelector('img').src); }
   });
   on('queueThumbs', 'click', function (e) {
+    var mv = e.target.closest('button[data-qmv]');
+    if (mv) {
+      request('POST', '/api/inbox_move', { id: Number(mv.dataset.qmv), dir: Number(mv.dataset.dir) }).then(function () { refreshQueue(); })
+        .catch(function (err) { toast(err.message, true); });
+      return;
+    }
     var del = e.target.closest('button[data-qdel]');
     if (!del) {
       var thumb = e.target.closest('.thumb');
-      if (thumb) { openViewer(thumb.querySelector('img').src); }
+      var shown = thumb && thumb.querySelector('img');
+      if (shown && shown.src) { openViewer(shown.src); }
       return;
     }
     request('POST', '/api/inbox_remove', { id: Number(del.dataset.qdel) }).then(function () { refreshQueue(); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+  on('queueThumbs', 'change', function (e) {
+    var d = e.target.closest('input[data-qdate]');
+    if (!d) { return; }
+    request('POST', '/api/inbox_date', { from: d.dataset.qdate, to: d.value }).then(function () { refreshQueue(); })
       .catch(function (err) { toast(err.message, true); });
   });
   on('upload', 'change', function () {
@@ -1680,6 +1746,16 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   // Tippen auf Knöpfe nicht versehentlich vergrößert.
   window.addEventListener('resize', layoutLines);
 
+  /* Bereiche ein-/ausklappen; der Zustand wird auf diesem Gerät gemerkt */
+  Array.prototype.forEach.call(document.querySelectorAll('details[data-fold]'), function (d) {
+    try {
+      var saved = localStorage.getItem('lm-fold-' + d.dataset.fold);
+      if (saved === 'open') { d.open = true; } else if (saved === 'closed') { d.open = false; }
+    } catch (e) {}
+    d.addEventListener('toggle', function () {
+      try { localStorage.setItem('lm-fold-' + d.dataset.fold, d.open ? 'open' : 'closed'); } catch (e) {}
+    });
+  });
   if (token) { showApp(); } else { showLogin(); }
 })();
 LM_PAGE_JS;
@@ -1834,6 +1910,11 @@ function db(): PDO {
         $db->query('SELECT 1 FROM lm_rm_inbox LIMIT 1');
     } catch (PDOException $e) {
         create_inbox($db);                  // Update von einer älteren remote.php
+    }
+    try {
+        $db->query('SELECT pos FROM lm_rm_inbox LIMIT 1');
+    } catch (PDOException $e) {
+        $db->exec('ALTER TABLE lm_rm_inbox ADD COLUMN pos BIGINT NOT NULL DEFAULT 0');   // Update: Reihenfolge der Vorgemerkten
     }
     try {
         $db->query('SELECT dev FROM lm_rm_jobs LIMIT 1');
@@ -2028,6 +2109,11 @@ function store_report(PDO $db, array $in): void {
     $db->exec('DELETE FROM lm_rm_reports WHERE id <= (SELECT m FROM (SELECT MAX(id) - ' . REPORT_MAX . ' AS m FROM lm_rm_reports) x)');
 }
 
+/** Termin eines vorgemerkten Namens („@2026-12-20@film.mp4“ → „2026-12-20“, sonst leer). */
+function inbox_day(string $name): string {
+    return preg_match('/^@(\d{4}-\d{2}-\d{2})@/', $name, $m) ? $m[1] : '';
+}
+
 function inbox_pending(PDO $db): int {
     $q = $db->prepare('SELECT COUNT(*) FROM lm_rm_inbox WHERE dev = ?');
     $q->execute([cur_dev()]);
@@ -2078,6 +2164,7 @@ function queue_upload(PDO $db, string $name, string $data): void {
             . 'damit die vorgemerkten Bilder abgeholt werden.');
     }
     $db->prepare('INSERT INTO lm_rm_inbox (created, name, body, dev) VALUES (?, ?, ?, ?)')->execute([time(), $name, $data, cur_dev()]);
+    $db->prepare('UPDATE lm_rm_inbox SET pos = id WHERE id = ?')->execute([(int)$db->lastInsertId()]);
     json_out(['queued' => true, 'added' => 0, 'failed' => 0, 'pending' => inbox_pending($db)], 202);
 }
 
@@ -2621,6 +2708,13 @@ function browser_api(string $api): void {
         json_out(['devices' => $list, 'current' => cur_dev()]);
     }
 
+    if ($api === 'plans_last' && $method === 'GET') {
+        // Termine der Bilderfolgen, wie sie das Programm zuletzt gemeldet hat (zum Ansehen, wenn es aus ist)
+        $q = $db->prepare('SELECT state FROM lm_rm_devices WHERE name = ?');
+        $q->execute([cur_dev()]);
+        $state = json_decode((string)$q->fetchColumn(), true);
+        json_out(['plans' => is_array($state) && is_array($state['plans'] ?? null) ? $state['plans'] : []]);
+    }
     if ($api === 'state' && $method === 'GET') {
         $q = $db->prepare('SELECT alive, state FROM lm_rm_devices WHERE name = ?');
         $q->execute([cur_dev()]);
@@ -2677,7 +2771,7 @@ function browser_api(string $api): void {
 
     if ($api === 'inbox' && $method === 'GET') {
         // vorgemerkte Bilder (Programm war aus): Anzahl und Liste für die Vorschau auf der Website
-        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY id');
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
         $q->execute([cur_dev()]);
         $items = array_map(function ($row) { return ['id' => (int)$row['id'], 'name' => (string)$row['name']]; },
             $q->fetchAll(PDO::FETCH_ASSOC));
@@ -2708,6 +2802,62 @@ function browser_api(string $api): void {
         $args = json_decode(read_body(MAX_JSON), true);
         $db->prepare('DELETE FROM lm_rm_inbox WHERE id = ? AND dev = ?')
             ->execute([(int)(is_array($args) ? ($args['id'] ?? 0) : 0), cur_dev()]);
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_move' && $method === 'POST') {
+        // Reihenfolge innerhalb eines Termins (oder der Sofort-Dateien) ändern: Nachbar mit gleichem Termin tauschen
+        $args = json_decode(read_body(MAX_JSON), true);
+        $id = (int)(is_array($args) ? ($args['id'] ?? 0) : 0);
+        $dir = (is_array($args) && (int)($args['dir'] ?? 0) > 0) ? 1 : -1;
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
+        $q->execute([cur_dev()]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        $at = -1;
+        foreach ($rows as $i => $row) {
+            if ((int)$row['id'] === $id) {
+                $at = $i;
+            }
+        }
+        if ($at >= 0) {
+            $day = inbox_day((string)$rows[$at]['name']);
+            for ($j = $at + $dir; $j >= 0 && $j < count($rows); $j += $dir) {
+                if (inbox_day((string)$rows[$j]['name']) === $day) {
+                    $tmp = $rows[$at];
+                    $rows[$at] = $rows[$j];
+                    $rows[$j] = $tmp;
+                    $set = $db->prepare('UPDATE lm_rm_inbox SET pos = ? WHERE id = ? AND dev = ?');
+                    foreach ($rows as $i => $row) {
+                        $set->execute([$i + 1, (int)$row['id'], cur_dev()]);
+                    }
+                    break;
+                }
+            }
+        }
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_date' && $method === 'POST') {
+        // Termin aller Dateien einer Gruppe ändern (leer = sofort in die Ablage)
+        $args = json_decode(read_body(MAX_JSON), true);
+        $from = is_array($args) ? (string)($args['from'] ?? '') : '';
+        $to = is_array($args) ? (string)($args['to'] ?? '') : '';
+        if (($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) || ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to))) {
+            fail(400, 'Ungültiges Datum.');
+        }
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ?');
+        $q->execute([cur_dev()]);
+        $set = $db->prepare('UPDATE lm_rm_inbox SET name = ? WHERE id = ? AND dev = ?');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $name = (string)$row['name'];
+            if (inbox_day($name) !== $from) {
+                continue;
+            }
+            $plain = $from === '' ? $name : substr($name, 12);        // „@JJJJ-MM-TT@“ sind 12 Zeichen
+            $new = ($to === '' ? '' : '@' . $to . '@') . $plain;
+            if (strlen($new) > 80) {
+                $new = ($to === '' ? '' : '@' . $to . '@') . substr($plain, -(80 - ($to === '' ? 0 : 12)));
+            }
+            $set->execute([$new, (int)$row['id'], cur_dev()]);
+        }
         json_out(['pending' => inbox_pending($db)]);
     }
     if ($api === 'pause' && $method === 'GET') {
@@ -2881,7 +3031,7 @@ function app_api(): void {
     }
 
     if ($action === 'inbox_get') {
-        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY id LIMIT 1');
+        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id LIMIT 1');
         $q->execute([cur_dev()]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         json_out(['item' => $row ? ['id' => (int)$row['id'], 'name' => $row['name'],

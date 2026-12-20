@@ -206,6 +206,12 @@ class MainWindow(QMainWindow):
         self.images_panel.plan_requested.connect(self.image_plans.open_dialog)
         self.images_panel.order_changed.connect(
             lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
+        self.images_panel.audio_toggle_requested.connect(
+            lambda: self.gallery_window.audio_toggle() if self.gallery_window is not None else None)
+        self.images_panel.audio_stop_requested.connect(
+            lambda: self.gallery_window.audio_stop() if self.gallery_window is not None else None)
+        self.images_panel.audio_seek_requested.connect(
+            lambda ms: self.gallery_window.audio_seek(ms) if self.gallery_window is not None else None)
         self.images_panel.escape_requested.connect(self.handle_escape)
         self.images_panel.images_changed.connect(
             lambda: self.side_panel.set_images_count(self.images_panel.count()))
@@ -768,8 +774,17 @@ class MainWindow(QMainWindow):
             return
         atem.switch("presentation")
         screen_index = beamer_screen_index()
+        running = self.gallery_window
+        if (running is not None and running.isVisible()
+                and sorted(running._paths) == sorted(paths)):
+            if list(running._paths) != paths:
+                running.reorder(paths)
+            running.goto(start_index)             # die laufende Folge bleibt: Musik läuft weiter, nur das Bild wechselt
+            self.images_panel.select_row(start_index)
+            return
         self.close_beamer_windows()      # neues Bild ersetzt alles, was vorher auf dem Beamer war
         self.gallery_window = GalleryWindow(paths, start_index, screen_index, main_window=self)
+        self.gallery_window.audio_state.connect(self.images_panel.set_audio_state)
         self.gallery_window.close_requested.connect(self._on_gallery_close_requested)
         self.gallery_window.index_changed.connect(self.images_panel.select_row)   # heller Rahmen folgt dem Beamer
         self.images_panel.select_row(start_index)
@@ -797,6 +812,7 @@ class MainWindow(QMainWindow):
             atem.switch("default")        # Beamer ist leer: Mischer zurück auf den Standardkanal
 
     def close_gallery(self):
+        self.images_panel.set_audio_state(None)
         if self.gallery_window is not None:
             window, self.gallery_window = self.gallery_window, None
             window.close()
