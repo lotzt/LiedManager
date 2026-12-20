@@ -1008,29 +1008,27 @@ def main() -> int:
     assert window.current_song_summary is not None, "Lied 1 wurde nicht gefunden"
     window.grab().save(str(SHOTS / "02_lied_gewaehlt.png"))
 
-    # ---- Vorgemerkte Lieder: Symbol in der Suchzeile und eigenes Fenster ----------------------------
+    # ---- Vorgemerkte Lieder: Symbol in der Suchzeile, Vormerken per „+“, aufklappbare Liste ------------
     from services import songplan
-    from ui.songplan_dialog import SongPlanDialog
-    songplan.set_songs(["p002"])
-    window.refresh_plan_button()
-    assert "1" in window.plan_action.toolTip(), "Anzahl der vorgemerkten Lieder fehlt am Symbol"
-    plan_dialog = SongPlanDialog(window.db, window)
-    plan_dialog.show()
-    settle()
-    assert "Befiehl du deine Wege" in plan_dialog.list.item(0).text(), "Titel des vorgemerkten Liedes fehlt"
-    plan_dialog.edit.setPlainText("p002\np")
-    cursor = plan_dialog.edit.textCursor()
-    cursor.movePosition(cursor.MoveOperation.End)
-    plan_dialog.edit.setTextCursor(cursor)
-    settle()
-    numbers = [plan_dialog.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(plan_dialog.list.count())]
-    assert numbers[:2] == ["p001", "p002"], f"Buchstabe „p“ muss alle p-Nummern zeigen: {numbers}"
-    plan_dialog._pick(plan_dialog.list.item(0))
-    assert plan_dialog.edit.toPlainText() == "p002\np001", plan_dialog.edit.toPlainText()
-    plan_dialog.grab().save(str(SHOTS / "03b_vorgemerkte_lieder.png"))
-    plan_dialog.accept()
-    assert songplan.get() == ["p002", "p001"], songplan.get()
+    from ui.songplan_popup import SongPlanPopup
     songplan.set_songs([])
+    window.search_input.setText("p002")
+    window.add_current_to_plan()
+    assert songplan.get() == ["p002"], f"Vormerken per Suchzeile: {songplan.get()}"
+    assert window.search_input.text() == "", "Suchzeile muss nach dem Vormerken leer sein"
+    assert "1" in window.plan_action.toolTip(), "Anzahl der vorgemerkten Lieder fehlt am Symbol"
+    window.search_input.setText("p001")
+    window.add_current_to_plan()
+    assert songplan.get() == ["p002", "p001"], songplan.get()
+    plan_popup = SongPlanPopup(window.db, window)
+    assert plan_popup.list.count() == 2 and "Befiehl du deine Wege" in plan_popup.list.item(0).text(), "Nummer – Titel fehlt"
+    plan_popup.list.row_moved.emit(0, 1)
+    assert songplan.get() == ["p001", "p002"], "Ziehen ändert die Reihenfolge der Liste nicht"
+    plan_popup.show_below(window.search_input)
+    settle()
+    plan_popup.grab().save(str(SHOTS / "03b_vorgemerkte_lieder.png"))
+    plan_popup._clear()
+    assert songplan.get() == [], "Liste leeren"
     window.refresh_plan_button()
     window.search_input.setText("p1")
     window._on_search_return_pressed()

@@ -37,7 +37,8 @@ from ui.recording_panel import RecordingPanel
 from ui.image_plan_ui import ImagePlanController
 from ui.recording_upload_ui import RecordingUploader
 from ui.settings_dialog import SettingsDialog
-from ui.songplan_dialog import SongPlanDialog, plan_icon, plan_tooltip
+from ui.tooltip import show_tip
+from ui.songplan_popup import SongPlanPopup, plan_icon, plan_tooltip
 from ui.side_panel import TAB_IMAGES, SidePanel
 from ui.sync_ui import SyncController
 from ui.updater_ui import UpdateController
@@ -244,6 +245,11 @@ class MainWindow(QMainWindow):
             QLineEdit.ActionPosition.LeadingPosition,
         )
         # rechts im Suchfeld: vorgemerkte Lieder (mit Anzahl) – Klick öffnet die Liste
+        self.add_plan_action = search_input.addAction(
+            w.themed_icon(w.ICON_PLUS, t.ACCENT_LIGHT, 18), QLineEdit.ActionPosition.TrailingPosition)
+        self.add_plan_action.setToolTip("Lied vormerken (Strg+Enter)")
+        self.add_plan_action.setVisible(False)
+        self.add_plan_action.triggered.connect(self.add_current_to_plan)
         self.plan_action = search_input.addAction(plan_icon(0), QLineEdit.ActionPosition.TrailingPosition)
         self.plan_action.triggered.connect(self.open_song_plan)
         search_input.setStyleSheet(t.input_style("QLineEdit", "0 12px"))
@@ -480,6 +486,9 @@ class MainWindow(QMainWindow):
             if key == Qt.Key.Key_Escape:
                 self.handle_escape()
                 return True
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.add_current_to_plan()
+                return True
             if (self.gallery_window is not None and self.gallery_window.isVisible()
                     and key in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp)):
                 self.gallery_window.step(1 if key == Qt.Key.Key_PageDown else -1)
@@ -548,13 +557,42 @@ class MainWindow(QMainWindow):
         self.plan_action.setToolTip(plan_tooltip(count))
 
     def open_song_plan(self) -> None:
-        dialog = SongPlanDialog(self.db, self)
-        dialog.changed.connect(self.refresh_plan_button)
-        dialog.exec()
-        self.refresh_plan_button()
-        if not self._beamer_showing():
-            self.prefill_planned_song()
+        """Liste der vorgemerkten Lieder klappt unter der Suchzeile auf."""
+        popup = SongPlanPopup(self.db, self)
+        popup.changed.connect(self.refresh_plan_button)
+        popup.picked.connect(self._on_plan_song_picked)
+        popup.destroyed.connect(lambda *_: self.refresh_plan_button())
+        self.song_plan_popup = popup
+        popup.show_below(self.search_input)
+
+    def _on_plan_song_picked(self, number: str) -> None:
+        self.search_input.setText(number)
+        self._on_search_return_pressed()
         self.focus_search()
+
+    def add_current_to_plan(self) -> None:
+        """Lied aus der Suchzeile vormerken: der markierte Treffer, sonst die eindeutige Nummer."""
+        text = self.search_input.text().strip()
+        number = None
+        if self.results_list.isVisible() and self.results_list.currentItem() is not None:
+            index = self.results_list.currentItem().data(Qt.ItemDataRole.UserRole)
+            if index is not None and 0 <= index < len(self._results):
+                number = str(self._results[index].nummer)
+        elif text:
+            songs = self.db.search_songs(text)
+            if len(songs) == 1:
+                number = str(songs[0].nummer)
+        if number is None:
+            show_tip("Nicht eindeutig – erst das Lied suchen", self.search_input.mapToGlobal(
+                self.search_input.rect().bottomLeft()))
+            return
+        songs = songplan.get()
+        if number.lower() not in [s.lower() for s in songs]:
+            songplan.set_songs(songs + [number])
+        self.search_input.clear()
+        self._hide_search_list()
+        self.refresh_plan_button()
+        show_tip(f"Nr. {number} vorgemerkt", self.search_input.mapToGlobal(self.search_input.rect().bottomLeft()))
 
     def prefill_planned_song(self) -> None:
         """Leere Suchzeile: das nächste vorgemerkte Lied eintragen (markiert – wer etwas tippt, ersetzt es).
@@ -646,6 +684,7 @@ class MainWindow(QMainWindow):
                                 f"Die ausgewählte Datenbank wurde nicht gefunden:\n{new_path}")
 
     def _on_search_text_changed(self, text):
+        self.add_plan_action.setVisible(bool(text.strip()))
         if not text.strip():
             self._hide_search_list()
             self._last_searched_query = ""
