@@ -465,7 +465,7 @@ class RemoteController(QObject):
         count = self.window.images_panel.count()
         if not count:
             raise RemoteError("Es sind keine Bilder abgelegt.", 409)
-        self.window.open_gallery(self._number(args, "index", 0, count - 1))
+        self.window._open_media(self._number(args, "index", 0, count - 1))
         return {"ok": True}
 
     def _act_gallery_step(self, args: dict) -> dict:

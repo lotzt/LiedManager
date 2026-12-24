@@ -813,7 +813,7 @@ class MainWindow(QMainWindow):
         paths = self.images_panel.paths()
         if 0 <= row < len(paths) and media_kinds.kind_of(paths[row]) == "audio":
             if self.gallery_window is not None and self.gallery_window.isVisible():
-                self.gallery_window.goto(row)         # Folge läuft schon: Bild bleibt, Musik startet
+                self.gallery_window.play_audio_at(row)   # Folge läuft schon: Bild bleibt, Lied startet (auch erneut)
             else:
                 self.audio_deck.start(paths[row])
             return
