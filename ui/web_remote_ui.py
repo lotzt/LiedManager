@@ -539,6 +539,8 @@ class RemoteController(QObject):
     def _act_camera_fullscreen(self, args: dict) -> dict:
         panel = self.window.camera_panel
         index = self._number(args, "index", 0, len(panel.slots) - 1)
+        if panel.slots[index].is_output:
+            raise RemoteError("Kamera 1 ist das Beamer-Bild (nur Vorschau).", 409)
         if panel.slots[index].state not in ("live", "fullscreen"):
             raise RemoteError("Diese Kamera hat kein Bild.", 409)
         panel.toggle_fullscreen(index)

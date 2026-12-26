@@ -27,6 +27,9 @@ KEY_PERMANENT_CAMERA = "camera_permanent"            # 0 = aus, 1 = Kamera 1 (ob
 KEY_PERMANENT_SCREEN = "camera_permanent_screen"     # Name des Bildschirms (QScreen.name()), nicht die Nummer
 
 
+OUTPUT_GREEN = "#6fcf8f"      # dauerhafter Rahmen um die Vorschau des Beamer-Bildes (Kamera 1)
+
+
 class CameraSlot(QFrame):
     """Ein Kamerabild mit Rahmen.
 
@@ -51,7 +54,9 @@ class CameraSlot(QFrame):
         self.setObjectName("CamSlot")
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # nur per Klick gewählt, nie automatisch
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Doppelklick: anzeigen · Esc: schließen")
+        self.is_output = index == 0           # Kamera 1 = Ausgang des Mischpults: zeigt, was der Beamer zeigt (nur Vorschau)
+        self.setToolTip("Beamer-Bild (Ausgang des Mischpults) – nur Vorschau" if self.is_output
+                        else "Doppelklick: anzeigen · Esc: schließen")
         self.setStyleSheet(f"""
             QFrame#CamSlot {{
                 background: #000000;
@@ -61,6 +66,9 @@ class CameraSlot(QFrame):
             QFrame#CamSlot[idle="true"] {{ background: {t.SURFACE_LOW}; }}
             QFrame#CamSlot[hover="true"] {{ border-color: {t.ACCENT_BORDER}; }}
             QFrame#CamSlot:focus {{ border-color: {t.ACCENT}; }}
+            QFrame#CamSlot[output="true"] {{ border-color: {OUTPUT_GREEN}; }}
+            QFrame#CamSlot[output="true"][hover="true"] {{ border-color: {OUTPUT_GREEN}; }}
+            QFrame#CamSlot[output="true"]:focus {{ border-color: {OUTPUT_GREEN}; }}
             QFrame#CamSlot[fullscreen="true"] {{ border: {SLOT_BORDER}px dashed {t.ACCENT_BORDER}; }}
             QFrame#CamSlot[fullscreen="true"]:focus {{ border: {SLOT_BORDER}px dashed {t.ACCENT}; }}
             QFrame#CamSlot QLabel {{
@@ -86,6 +94,7 @@ class CameraSlot(QFrame):
         self.placeholder.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self._layout.addWidget(self.placeholder, 1)
 
+        self.setProperty("output", self.is_output)
         self.set_state("empty")
 
     # ------------------------------------------------------------------
@@ -136,7 +145,7 @@ class CameraSlot(QFrame):
     def mouseDoubleClickEvent(self, event):
         """Doppelklick = aufs Beamer-Bild werfen. Geschlossen wird nur mit Esc."""
         if event.button() == Qt.MouseButton.LeftButton and self.state in ("live", "fullscreen"):
-            if self.state == "live":
+            if self.state == "live" and not self.is_output:      # Kamera 1 ist nur Vorschau des Beamer-Bildes
                 self.fullscreen_toggled.emit(self.index)
             event.accept()
             return

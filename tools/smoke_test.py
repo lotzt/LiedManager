@@ -1124,16 +1124,28 @@ def main() -> int:
     window.side_panel.show_tab(TAB_IMAGES)
     window.side_panel.show_tab(TAB_CAMERA)
 
-    # Doppelklick auf ein laufendes Kamerabild = auf den Beamer
+    # Kamera 1 = Beamer-Bild (nur Vorschau, grüner Rahmen): Doppelklick wirft sie nicht auf den Beamer
+    assert slot.property("output") is True, "Kamera 1 hat keinen dauerhaften Ausgangs-Rahmen"
     fired = []
     slot.fullscreen_toggled.connect(fired.append)
     QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick löst das Beamer-Vollbild nicht aus"
-    camera_panel.close_all_fullscreen()         # sonst setzt das spätere Schließen das Bild wieder auf „läuft“
-    slot.set_state("empty")
-    QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick ohne Kamera darf nichts auslösen"
+    assert fired == [], "Doppelklick auf Kamera 1 (nur Vorschau) darf nichts auslösen"
     slot.fullscreen_toggled.disconnect(fired.append)
+    # Kamera 2 lässt sich per Doppelklick auf den Beamer werfen
+    slot2 = camera_panel.slots[1]
+    assert slot2.property("output") is False
+    slot2.set_state("live")
+    settle()
+    fired = []
+    slot2.fullscreen_toggled.connect(fired.append)
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick löst das Beamer-Vollbild nicht aus"
+    camera_panel.close_all_fullscreen()
+    slot2.set_state("empty")
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick ohne Kamera darf nichts auslösen"
+    slot2.fullscreen_toggled.disconnect(fired.append)
+    slot.set_state("empty")
     settle()
 
     # ---- Bilder-Liste: sanftes Scrollen, kein Springen beim Klicken ---------------------------
