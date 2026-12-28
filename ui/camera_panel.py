@@ -1,4 +1,5 @@
 """Kamera-Panel im Hauptfenster (Reiter „Kamera“): zwei Live-Kameras im 16:9-Format, Vollbild per Doppelklick."""
+import datetime
 import logging
 
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
@@ -7,9 +8,10 @@ from PyQt6.QtMultimedia import QCamera, QMediaCaptureSession, QMediaDevices
 from PyQt6.QtMultimediaWidgets import QVideoWidget
 from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
 
-from services import atem
+from services import atem, songlog
 from services.screens import beamer_screen, find_screen
 from services.settings import app_settings
+from services.settings_keys import KEY_CAMERA_AUTO
 from ui import theme as t
 from ui import widgets as w
 from ui.tooltip import hide_tip, show_tip
@@ -45,6 +47,7 @@ class CameraSlot(QFrame):
         "empty": "Keine Kamera",
         "missing": "Kamera nicht verfügbar",
         "fullscreen": "Im Vollbild  ·  Esc beendet",
+        "off": "Kamera aus (Zeitplan)",
     }
 
     def __init__(self, index: int, parent=None):
@@ -104,8 +107,8 @@ class CameraSlot(QFrame):
         if state != "fullscreen":
             self.video.setVisible(state == "live")
         self.placeholder.setVisible(state != "live")
-        self.placeholder_icon.setVisible(state in ("empty", "missing"))
-        self.setProperty("idle", state in ("empty", "missing"))
+        self.placeholder_icon.setVisible(state in ("empty", "missing", "off"))
+        self.setProperty("idle", state in ("empty", "missing", "off"))
         self.placeholder.setText(self.PLACEHOLDERS.get(state, ""))
         self.setProperty("fullscreen", state == "fullscreen")
         self._repolish()
@@ -242,7 +245,14 @@ class CameraPanel(QWidget):
             self.slots.append(slot)
         layout.addStretch(1)   # klappen die Ansagen auf, bleibt die Bildgröße gleich (16:9)
 
+        self._scheduled_on = self.schedule_active()
         self._init_camera_streams()
+
+        # Zeitplan: Kameras starten zu den eingestellten Zeiten von selbst (und gehen danach wieder aus)
+        self._schedule_timer = QTimer(self)
+        self._schedule_timer.setInterval(20000)
+        self._schedule_timer.timeout.connect(self._check_schedule)
+        self._schedule_timer.start()
 
         # Hover-Rahmen: Mausposition regelmäßig prüfen (funktioniert auch über dem nativen Videobild)
         self._hover_timer = QTimer(self)
@@ -313,8 +323,31 @@ class CameraPanel(QWidget):
     # ------------------------------------------------------------------
     # Kamera-Streams
     # ------------------------------------------------------------------
+    @staticmethod
+    def schedule_active(moment=None) -> bool:
+        """Laufen die Kameras jetzt? Ohne eingestellte Zeiten immer; sonst nur innerhalb eines Zeitfensters."""
+        try:
+            windows = songlog.parse_windows(str(app_settings().value(KEY_CAMERA_AUTO, "", type=str)))
+        except ValueError:
+            return True                                       # fehlerhafte Einstellung: Kameras wie bisher laufen lassen
+        if not windows:
+            return True
+        return songlog.is_no_report_time(moment or datetime.datetime.now(), windows)   # „liegt im Zeitfenster“
+
+    def _check_schedule(self) -> None:
+        active = self.schedule_active()
+        if active != self._scheduled_on:
+            self._scheduled_on = active
+            self.update_streams_from_settings()
+
     def _init_camera_streams(self):
         settings = app_settings()
+        if not self._scheduled_on:                            # außerhalb der Zeiten: nichts starten
+            for slot in self.slots:
+                slot.set_state("off")
+            self._check_atem_trigger()
+            self.apply_permanent_output()
+            return
         try:
             available = {d.description(): d for d in QMediaDevices.videoInputs()}
         except Exception as exc:

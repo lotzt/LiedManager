@@ -12,6 +12,7 @@ KEY_PAUSE_TEXT = "pause_text"                       # Ansagen im Pausentimer
 KEY_PAUSE_TODAY_MARKS = "pause_today_marks"         # JSON: Zeile mit „HEUTE“ -> Tag, an dem sie es wurde
 KEY_CAMERA_1_NAME = "camera_1_name"                 # Gerätename der oberen Kamera
 KEY_CAMERA_2_NAME = "camera_2_name"                 # Gerätename der unteren Kamera
+KEY_CAMERA_AUTO = "camera_auto_windows"             # Zeiten, in denen die Kameras laufen („So 9:30–12:00; …“, leer = immer)
 KEY_ATEM_ENABLED = "atem_enabled"                   # ATEM-Mischer automatisch ansteuern
 KEY_ATEM_IP = "atem_ip"                             # IP-Adresse des ATEM-Mischers
 KEY_ATEM_PRES_CHANNEL = "atem_pres_channel"         # ATEM-Eingang für Präsentation/Pausentimer

@@ -12,7 +12,7 @@ from services.settings import app_settings
 from services.settings_keys import (
     KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME,
     KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_PRES_CHANNEL,
-    KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
+    KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_CAMERA_AUTO, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
     KEY_PRESENTATION_SEASON, KEY_RECORDING_PATH,
 )
 from ui import theme as t
@@ -261,6 +261,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
                 if index >= 0:
                     combo.setCurrentIndex(index)
 
+        self.camera_auto_input.setText(s.value(KEY_CAMERA_AUTO, "", type=str))
         self._select_data(self.permanent_camera_combo, s.value(KEY_PERMANENT_CAMERA, 0, type=int))
         saved_screen = s.value(KEY_PERMANENT_SCREEN, "", type=str)
         if saved_screen and self.permanent_screen_combo.findData(saved_screen) < 0:
@@ -315,6 +316,12 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(KEY_CAMERA_1_NAME, self.cam1_combo.currentText())
         s.setValue(KEY_CAMERA_2_NAME, self.cam2_combo.currentText())
+        try:
+            camera_windows = songlog.parse_windows(self.camera_auto_input.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Kamera-Zeitplan", f"{exc}\n\nDie bisherigen Zeiten bleiben gespeichert.")
+        else:
+            s.setValue(KEY_CAMERA_AUTO, songlog.format_windows(camera_windows))
         s.setValue(KEY_PERMANENT_CAMERA, self.permanent_camera_combo.currentData() or 0)
         s.setValue(KEY_PERMANENT_SCREEN, self.permanent_screen_combo.currentData() or "")
         s.sync()

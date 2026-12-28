@@ -1140,6 +1140,16 @@ def main() -> int:
     window.side_panel.show_tab(TAB_IMAGES)
     window.side_panel.show_tab(TAB_CAMERA)
 
+    # Kamera-Zeitplan: außerhalb der eingestellten Zeiten laufen die Kameras nicht, leer = immer
+    import datetime as _dtm
+    from services.settings_keys import KEY_CAMERA_AUTO
+    _settings().setValue(KEY_CAMERA_AUTO, "So 9:30-12:00")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 10, 0)), "Sonntag 10:00 liegt im Zeitplan"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 13, 0)), "Sonntag 13:00 liegt außerhalb"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "Montag liegt außerhalb"
+    _settings().setValue(KEY_CAMERA_AUTO, "")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "ohne Zeiten laufen die Kameras immer"
+
     # Kamera 1 = Beamer-Bild (nur Vorschau, grüner Rahmen): Doppelklick wirft sie nicht auf den Beamer
     assert slot.property("output") is True, "Kamera 1 hat keinen dauerhaften Ausgangs-Rahmen"
     fired = []
