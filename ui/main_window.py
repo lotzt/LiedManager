@@ -191,6 +191,10 @@ class MainWindow(QMainWindow):
         self._esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         self._esc_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._esc_shortcut.activated.connect(self._on_escape_shortcut)
+        # Strg+S (Mac: Cmd+S) springt in die Suche – die Suche wird sonst nie von selbst angewählt
+        self._search_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
+        self._search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._search_shortcut.activated.connect(lambda: self.focus_search(force=True))
 
     def _connect_services(self):
         # Wiedergabe
@@ -473,9 +477,21 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Tastatur & Suche
     # ------------------------------------------------------------------
-    def focus_search(self):
+    def focus_search(self, force: bool = False):
+        """Fenster nach vorn; die Suche wird nur angewählt, wenn nicht gerade etwas anderes bedient wird (Ablage,
+        Prediger-Feld, Ansagen). ``force`` (Strg/Cmd+S): immer in die Suche springen und den Text markieren."""
         self.activateWindow()
-        self.search_input.setFocus()
+        if force:
+            self.search_input.setFocus()
+            self.search_input.selectAll()
+        else:
+            self._focus_search_if_idle()
+
+    def _focus_search_if_idle(self) -> None:
+        focused = QApplication.focusWidget()
+        if (focused is None or focused is self or focused is self.search_input
+                or focused is self.results_list or self.results_list.isAncestorOf(focused)):
+            self.search_input.setFocus()
 
     def eventFilter(self, obj, event):
         if obj in getattr(self, "_hint_watched", ()) and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
@@ -550,7 +566,7 @@ class MainWindow(QMainWindow):
         self._hide_search_list()
         self._last_searched_query = ""
         self.prefill_planned_song()
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
     def refresh_plan_button(self) -> None:
         """Anzahl der vorgemerkten Lieder am Symbol in der Suchzeile aktualisieren."""
@@ -679,7 +695,7 @@ class MainWindow(QMainWindow):
         self.search_input.blockSignals(True)
         self.search_input.clear()
         self.search_input.blockSignals(False)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
         if not self.db.available:
             QMessageBox.warning(self, "Datenbank fehlt",
@@ -759,7 +775,7 @@ class MainWindow(QMainWindow):
             # Audio-Auswahl wieder anzeigen (z. B. nach Esc) – eine laufende Wiedergabe bleibt unberührt
             if self.current_song_full and self.audio_stack.currentIndex() in (self.AUDIO_EMPTY, self.AUDIO_NOTFOUND):
                 self._refresh_audio_section()
-            self.search_input.setFocus()
+            self._focus_search_if_idle()
 
     def _remember_query(self, nummer):
         """Zeigt die Liednummer im Suchfeld an, ohne eine neue Suche auszulösen."""
@@ -787,7 +803,7 @@ class MainWindow(QMainWindow):
         self.audio_section.setVisible(True)
         self.recording_panel.setVisible(True)
         self._remember_query(song.nummer)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
     # ------------------------------------------------------------------
     # Bilder-Ablage (Drag & Drop) und Beamer-Galerie
@@ -925,10 +941,9 @@ class MainWindow(QMainWindow):
             return
 
         has1 = self._audio_blob(0) is not None
-        has2 = self._audio_blob(1) is not None
-        self.pill_audio1.setVisible(has1)
-        self.pill_audio2.setVisible(has2)
-        self.no_audio_label.setVisible(not (has1 or has2))
+        self.pill_audio1.setVisible(has1)                    # es wird nur noch Audio 1 verwendet
+        self.pill_audio2.setVisible(False)
+        self.no_audio_label.setVisible(not has1)
         self.pill_audio1.setChecked(False)
         self.pill_audio2.setChecked(False)
         self._set_audio_state(self.AUDIO_SELECT)

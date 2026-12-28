@@ -354,7 +354,7 @@ class RemoteController(QObject):
             full = w.current_song_full
             images = sum(1 for column in range(7, 11) if full is not None and column < len(full) and full[column])
             song = {"nummer": summary.nummer, "titel": titel, "images": images,
-                    "audio": [{"available": w._audio_blob(i) is not None, "name": w.AUDIO_NAMES[i]} for i in (0, 1)]}
+                    "audio": [{"available": w._audio_blob(i) is not None, "name": w.AUDIO_NAMES[i]} for i in (0,)]}
 
         active = w.audio_stack.currentIndex() == w.AUDIO_PLAYER
         track = w.player_panel.track_name_label.text() if active else ""
@@ -433,7 +433,7 @@ class RemoteController(QObject):
         return {"ok": True}
 
     def _act_audio_play(self, args: dict) -> dict:
-        slot = self._number(args, "slot", 0, 1)
+        slot = self._number(args, "slot", 0, 0)
         if self.window._audio_blob(slot) is None:
             raise RemoteError("Dazu gibt es kein Audio.", 409)
         self.window._play_audio_slot(slot)
