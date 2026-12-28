@@ -764,6 +764,16 @@ def test_pausenfolie(tmp, window, app) -> None:
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
+    # Beim Wechsel der Pausenfolie/Jahreszeit darf nichts still gekürzt werden: zu breite Zeile bleibt, Beamer kürzt
+    panel.text_edit.blockSignals(True)
+    panel.text_edit.setPlainText("W" * 400)
+    panel.text_edit.blockSignals(False)
+    panel.set_box(box)
+    assert panel.text_edit.toPlainText() == "W" * 400, "zu breite Zeile wurde beim Feldwechsel gekürzt"
+    assert panel.lines() and len(panel.lines()[0]) < 400, "Beamer muss die breite Zeile auf die Feldbreite kürzen"
+    panel.text_edit.setPlainText("W" * 399)
+    assert panel.text_edit.toPlainText() == "W" * 399, "Löschen in einer zu breiten Zeile muss möglich sein"
+    panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText(old_text)
     timer = window.pausentimer
     from PyQt6.QtCore import QTime
