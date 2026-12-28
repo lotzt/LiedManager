@@ -9,6 +9,7 @@ KEY_DATABASE_PATH = "database_path"                 # Pfad zur Lieder-Datenbank 
 KEY_RECORDING_PATH = "recording_path"               # Ordner für Predigt-Aufnahmen
 KEY_FULLSCREEN_MODE = "fullscreen_mode"             # Beamer-Bild im Vollbild (sonst normales Fenster)
 KEY_PAUSE_TEXT = "pause_text"                       # Ansagen im Pausentimer
+KEY_PAUSE_TODAY_MARKS = "pause_today_marks"         # JSON: Zeile mit „HEUTE“ -> Tag, an dem sie es wurde
 KEY_CAMERA_1_NAME = "camera_1_name"                 # Gerätename der oberen Kamera
 KEY_CAMERA_2_NAME = "camera_2_name"                 # Gerätename der unteren Kamera
 KEY_ATEM_ENABLED = "atem_enabled"                   # ATEM-Mischer automatisch ansteuern

@@ -755,6 +755,12 @@ def test_pausenfolie(tmp, window, app) -> None:
     old_day, today = date.today() - timedelta(days=3), date.today()
     panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
     assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
+    from services import announce_dates as _ad
+    _marks = {}
+    _l, _c = _ad.process([f"Heute {today:%d.%m}", "Immer"], today, _marks)
+    assert _l == ["Heute HEUTE", "Immer"] and _marks, "HEUTE wird nicht gemerkt"
+    _l, _c = _ad.process(_l, today + timedelta(days=1), _marks)
+    assert _l == ["Immer"] and _c and not _marks, "HEUTE vom Vortag muss gelöscht werden"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"

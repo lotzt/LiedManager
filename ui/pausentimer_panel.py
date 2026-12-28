@@ -1,4 +1,5 @@
 """Klappbarer Pausentimer-Bereich: Endzeit, Start/Stopp und Ansagen-Text."""
+import json
 import math
 import re
 import sys
@@ -9,7 +10,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QTex
 
 from services import announce_dates
 from services.settings import app_settings
-from services.settings_keys import KEY_PAUSE_TEXT
+from services.settings_keys import KEY_PAUSE_TEXT, KEY_PAUSE_TODAY_MARKS
 from ui import theme as t
 from ui import widgets as w
 
@@ -308,7 +309,16 @@ class PausentimerPanel(QFrame):
         im Feld wartet es (``force`` ignoriert das). Gibt ``True`` zurück, wenn sich der Text geändert hat."""
         if not force and self.text_edit.hasFocus():
             return False
-        lines, changed = announce_dates.process(self.all_lines())
+        settings = app_settings()
+        try:
+            marks = json.loads(str(settings.value(KEY_PAUSE_TODAY_MARKS, "{}"))) or {}
+            marks = marks if isinstance(marks, dict) else {}
+        except ValueError:
+            marks = {}
+        before = dict(marks)
+        lines, changed = announce_dates.process(self.all_lines(), marks=marks)
+        if marks != before:
+            settings.setValue(KEY_PAUSE_TODAY_MARKS, json.dumps(marks, ensure_ascii=False))
         if not changed:
             return False
         self.text_edit.setPlainText("\n".join(lines))          # löst _on_text_changed aus: speichert, Beamer aktualisiert sich
