@@ -248,7 +248,7 @@ class CameraPanel(QWidget):
         self._scheduled_on = self.schedule_active()
         self._init_camera_streams()
 
-        # Zeitplan: Kameras starten zu den eingestellten Zeiten von selbst (und gehen danach wieder aus)
+        # Zeitplan: Kameras schalten sich zu den eingestellten Zeiten von selbst ein (und bleiben dann an)
         self._schedule_timer = QTimer(self)
         self._schedule_timer.setInterval(20000)
         self._schedule_timer.timeout.connect(self._check_schedule)
@@ -335,9 +335,7 @@ class CameraPanel(QWidget):
         return songlog.is_no_report_time(moment or datetime.datetime.now(), windows)   # „liegt im Zeitfenster“
 
     def _check_schedule(self) -> None:
-        active = self.schedule_active()
-        if active != self._scheduled_on:
-            self._scheduled_on = active
+        if not self._scheduled_on and self.schedule_active():     # nur einschalten: danach bleiben die Kameras an
             self.update_streams_from_settings()
 
     def _init_camera_streams(self):
@@ -388,6 +386,7 @@ class CameraPanel(QWidget):
 
     def update_streams_from_settings(self):
         """Bestehende Kameras stoppen, Vollbildansichten schließen und Streams neu laden."""
+        self._scheduled_on = self._scheduled_on or self.schedule_active()      # einmal an, bleibt an
         for index in list(self._fullscreen):
             self.close_fullscreen(index)
         self.close_permanent_output()
