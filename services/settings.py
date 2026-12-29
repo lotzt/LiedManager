@@ -17,7 +17,7 @@ ORGANIZATION = "LiedManager"
 APPLICATION = "ChurchService"
 TEST_DIR_ENV = "LIEDMANAGER_SETTINGS_DIR"   # nur für Tests: Einstellungen in dieser Ordner-Datei statt in den echten
 KEYCHAIN_SERVICE = "LiedManager"
-SECRET_KEYS = frozenset({"sync_token", "web_site_token", "recording_wp_password"})
+SECRET_KEYS = frozenset({"sync_token", "web_site_token", "recording_wp_password", "site_ftp_password"})
 
 _settings = None
 _keyring = None          # None = noch nicht geprüft, False = nicht verfügbar

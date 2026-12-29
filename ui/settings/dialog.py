@@ -39,6 +39,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
     """Einstellungsdialog: Allgemein, Pausentimer, Lieder, Audio, Kamera, Mischpult, Remote."""
 
     atem_test_done = pyqtSignal(bool, str)
+    site_upload_done = pyqtSignal(bool, str)
     update_check_requested = pyqtSignal()
     sync_requested = pyqtSignal(str, str)   # Adresse und Token aus den Feldern: sofort abgleichen
     sync_force_requested = pyqtSignal(str, str)   # dasselbe, aber „Alles neu hochladen“ (bestätigt)
@@ -100,7 +101,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
             ("Audio", self._page(audio["devices"], recordings)),
             ("Kamera", self._page(*cameras)),
             ("Videomischer", self._page(mixer["atem"])),
-            ("Remote", self._page(remote["remote"])),
+            ("Remote", self._page(remote["remote"], remote["update"])),
         )
         for index, (label, page) in enumerate(entries):
             btn = QPushButton(label)
@@ -253,6 +254,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         self.site_url_input.setText(s.value(KEY_SITE_URL, "", type=str))
         self.site_token_input.setText(site_access.token())     # ein Token für Remote, Abgleich und Aufnahmen
         self._update_url_hints()
+        self.load_ftp_fields()
         if getattr(self.parent(), "remote", None) is not None:
             self.site_status_label.setText(self.parent().remote.site_status)
 
