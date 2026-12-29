@@ -152,13 +152,18 @@ class FormBuilder:
         return card
 
     @staticmethod
-    def _page(*cards) -> QWidget:
+    def _page(*cards, intro: str = "") -> QWidget:
         """Eine Seite des Dialogs. Sie liegt in einer Bildlauf-Fläche: Reicht der Platz nicht (lange Hinweistexte,
         kleiner Bildschirm), wird gescrollt, statt Felder oder Text abzuschneiden."""
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 14, 0, 4)
         layout.setSpacing(14)
+        if intro:                                          # eine Zeile, wofür dieser Reiter gedacht ist
+            hint = QLabel(intro)
+            hint.setWordWrap(True)
+            hint.setStyleSheet(t.hint_style())
+            layout.addWidget(hint)
         for card in cards:
             layout.addWidget(card)
         layout.addStretch()

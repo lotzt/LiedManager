@@ -94,14 +94,15 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
                                 info="Speicherort der WAV-Dateien. Hochladen: WordPress-Benutzer ab Rolle „Autor“; "
                                      "mit ffmpeg wird vorher eine kleine MP3 erstellt.")
         entries = (
-            ("Allgemein", self._page(program, display["beamer"])),
-            ("Pausentimer", self._page(self._subtabs(*pause))),
+            ("Allgemein", self._page(program, display["beamer"], intro="Start, Updates und wie Lieder auf dem Beamer aussehen.")),
+            ("Pausentimer", self._page(self._subtabs(*pause), intro="Pausenfolie, Uhrzeiten und Ansagen für den Beamer.")),
             ("Lieder", self._page(self._subtabs(("Datenbank", data["db"], data["sync"]),
-                                                ("Gespielte Lieder", songlog["songlog"], songlog["ccli"])))),
-            ("Audio", self._page(audio["devices"], recordings)),
-            ("Kamera", self._page(*cameras)),
-            ("Videomischer", self._page(mixer["atem"])),
-            ("Remote", self._page(remote["remote"], remote["update"])),
+                                                ("Gespielte Lieder", songlog["songlog"], songlog["ccli"])),
+                                  intro="Liederdatenbank, Abgleich mit der Website und die Liste der gespielten Lieder (CCLI).")),
+            ("Audio", self._page(audio["devices"], recordings, intro="Ausgabe, Aufnahme und Hochladen der Aufnahmen.")),
+            ("Kamera", self._page(*cameras, intro="Kamera 1 ist die Beamer-Vorschau, Kamera 2 das Bild vom Pult-Laptop.")),
+            ("Videomischer", self._page(mixer["atem"], intro="Der Videomischer wird am Pult geschaltet; hier nur Verbindung und Namen der Eingänge für die Website.")),
+            ("Remote", self._page(remote["remote"], remote["update"], intro="Bedienung per Handy über die eigene Website und deren Aktualisierung.")),
         )
         for index, (label, page) in enumerate(entries):
             btn = QPushButton(label)
