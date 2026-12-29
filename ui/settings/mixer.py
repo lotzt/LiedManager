@@ -68,6 +68,8 @@ class MixerTab:
             first_items.append(missing)
         first_items += [ip_box, self.atem_status_label]
 
+        inputs_caption = QLabel("Eingänge")
+        inputs_caption.setStyleSheet(t.caption_style())
         return {
             "atem": self._card(*first_items, inputs_caption, grid, title="ATEM-Mischer"),   # Verbindung und Eingänge in einer Karte
         }
