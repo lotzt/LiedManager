@@ -171,6 +171,13 @@ class MainWindow(QMainWindow):
             f"QFrame#MainFrame {{ background: {t.SURFACE_LOW}; border: 1px solid {t.BORDER}; "
             f"border-radius: {t.RADIUS}px; }}")
         self.main_frame.lower()
+        # Titel und Audio sitzen auf einer gemeinsamen Karte (nur sichtbar, solange ein Lied gewählt ist)
+        self.song_card = QFrame(self.card)
+        self.song_card.setObjectName("SongCard")
+        self.song_card.setStyleSheet(
+            f"QFrame#SongCard {{ background: {t.SURFACE}; border: 1px solid {t.BORDER}; border-radius: {t.RADIUS}px; }}")
+        self.song_card.hide()
+        self.title_label.installEventFilter(self)
         self.recording_panel = RecordingPanel(self.recorder)
         self.pausentimer_panel = PausentimerPanel(width=self.CONTENT_W)
         self._apply_announcement_box()
@@ -183,6 +190,7 @@ class MainWindow(QMainWindow):
                       self.audio_section, self.results_list, self.recording_panel,
                       self.pausentimer_panel):
             child.setParent(self.card)
+        self.song_card.stackUnder(self.title_label)       # über dem Rahmen, unter Titel und Audio
         self.results_list.hide()
         self.title_label.hide()
         self._build_empty_hint()
@@ -379,6 +387,8 @@ class MainWindow(QMainWindow):
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
         self.title_label.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.TITLE_H)
         self.audio_section.setGeometry(self.PAD_X, self.Y_AUDIO, content_width, self.PANEL_H)
+        self.song_card.setGeometry(self.PAD_X - 6, self.Y_TITLE - 5, content_width + 12,
+                                   self.Y_AUDIO + self.PANEL_H - self.Y_TITLE + 10)
 
         list_h = self.Y_REC + self.PANEL_H - self.Y_TITLE
         self.results_list.setGeometry(self.PAD_X, self.Y_TITLE, content_width, list_h)
@@ -493,6 +503,8 @@ class MainWindow(QMainWindow):
             self.search_input.setFocus()
 
     def eventFilter(self, obj, event):
+        if obj is self.title_label and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+            self.song_card.setVisible(event.type() == QEvent.Type.Show)
         if obj in getattr(self, "_hint_watched", ()) and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
             QTimer.singleShot(0, self._update_empty_hint)
         if obj is self.search_input and event.type() == QEvent.Type.MouseButtonDblClick:
