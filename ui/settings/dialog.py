@@ -1,17 +1,19 @@
 """Einstellungsdialog: setzt die Reiter (je eine Datei in ``ui/settings/``) zusammen, lädt und speichert die Werte."""
 
+import json
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
     QStackedWidget, QVBoxLayout,
 )
 
-from services import autostart, devices, screens, site_access, songlog
+from services import atem, autostart, devices, screens, site_access, songlog
 from services.remote_relay import device_name
 from services.settings import app_settings
 from services.settings_keys import (
     KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME,
-    KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_PRES_CHANNEL,
+    KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_NAMES, KEY_ATEM_PRES_CHANNEL,
     KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_CAMERA_AUTO, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
     KEY_PRESENTATION_SEASON, KEY_RECORDING_PATH,
 )
@@ -213,6 +215,8 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         self.atem_enabled_checkbox.setChecked(s.value(KEY_ATEM_ENABLED, False, type=bool))
         self.atem_ip_input.setText(s.value(KEY_ATEM_IP, "", type=str))
+        for field, name in zip(self.atem_name_inputs, atem.names()):
+            field.setText(name)
         self.atem_pres_spin.setValue(s.value(KEY_ATEM_PRES_CHANNEL, 3, type=int))
         self.atem_cam_spin.setValue(s.value(KEY_ATEM_CAM_CHANNEL, 4, type=int))
         self.atem_default_spin.setValue(s.value(KEY_ATEM_DEFAULT_CHANNEL, 1, type=int))
@@ -290,6 +294,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(KEY_ATEM_ENABLED, self.atem_enabled_checkbox.isChecked())
         s.setValue(KEY_ATEM_IP, self.atem_ip_input.text().strip())
+        s.setValue(KEY_ATEM_NAMES, json.dumps([f.text().strip() for f in self.atem_name_inputs], ensure_ascii=False))
         s.setValue(KEY_ATEM_PRES_CHANNEL, self.atem_pres_spin.value())
         s.setValue(KEY_ATEM_CAM_CHANNEL, self.atem_cam_spin.value())
         s.setValue(KEY_ATEM_DEFAULT_CHANNEL, self.atem_default_spin.value())

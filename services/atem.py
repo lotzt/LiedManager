@@ -8,13 +8,14 @@ Die Netzwerkzugriffe laufen in einem Hintergrund-Thread. Ist der Mischer nicht e
 Oberfläche dadurch nicht ein. Schaltbefehle werden in der Reihenfolge abgearbeitet, in der sie gegeben wurden.
 """
 import importlib
+import json
 import logging
 import queue
 import threading
 import time
 
 from services.settings import app_settings
-from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP
+from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -105,6 +106,36 @@ def _ensure_worker() -> None:
             _worker.start()
 
 
+_last_channel = None            # zuletzt angeforderter Eingang (der ATEM selbst wird nicht ausgelesen)
+
+
+def last_channel():
+    return _last_channel
+
+
+def names() -> list:
+    """Namen der Eingänge 1–4 (leer = kein Name)."""
+    try:
+        data = json.loads(str(app_settings().value(KEY_ATEM_NAMES, "[]")))
+    except ValueError:
+        data = []
+    data = data if isinstance(data, list) else []
+    return [str(data[i]).strip() if i < len(data) else "" for i in range(4)]
+
+
+def switch_channel(channel: int) -> bool:
+    """Schaltet den Mischer direkt auf Eingang 1–4. ``False``, wenn die Ansteuerung nicht eingerichtet ist."""
+    global _last_channel
+    settings = app_settings()
+    ip = str(settings.value(KEY_ATEM_IP, DEFAULT_IP, type=str)).strip()
+    if not settings.value(KEY_ATEM_ENABLED, False, type=bool) or not available() or not ip:
+        return False
+    _last_channel = int(channel)
+    _jobs.put((ip, int(channel)))
+    _ensure_worker()
+    return True
+
+
 def switch(kind: str) -> None:
     """Schaltet den Mischer auf den Kanal ``kind`` ("presentation", "camera", "default" oder "start"; 0 = Schwarz).
 
@@ -116,8 +147,10 @@ def switch(kind: str) -> None:
     ip = settings.value(KEY_ATEM_IP, DEFAULT_IP, type=str).strip()
     if not ip:
         return
+    global _last_channel
     key, default = CHANNELS[kind]
-    _jobs.put((ip, settings.value(key, default, type=int)))
+    _last_channel = settings.value(key, default, type=int)
+    _jobs.put((ip, _last_channel))
     _ensure_worker()
 
 

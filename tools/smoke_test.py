@@ -1663,6 +1663,8 @@ def main() -> int:
             action("camera_fullscreen", {"index": 0}, expect=409)
             action("sync_now", expect=409)
             action("atem", {"kind": "zzz"}, expect=400)
+            action("atem_channel", {"channel": 9}, expect=400)
+            action("atem_channel", {"channel": 2}, expect=409)
             action("select", {"rowid": "x"}, expect=400)
             action("gibt_es_nicht", expect=404)
 

@@ -387,7 +387,8 @@ class RemoteController(QObject):
             "cameras": cameras,
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
                      "channels": {kind: settings.value(key, default, type=int)
-                                  for kind, (key, default) in atem.CHANNELS.items()}},
+                                  for kind, (key, default) in atem.CHANNELS.items()},
+                     "names": atem.names(), "current": atem.last_channel()},
             "sync": {"enabled": w.sync.enabled(), "status": w.sync.status},
         }
 
@@ -547,6 +548,12 @@ class RemoteController(QObject):
 
     def _act_camera_close(self, args: dict) -> dict:
         self.window.camera_panel.close_all_fullscreen()
+        return {"ok": True}
+
+    def _act_atem_channel(self, args: dict) -> dict:
+        channel = self._number(args, "channel", 1, 4)
+        if not atem.switch_channel(channel):
+            raise RemoteError("Der Videomischer ist in den Einstellungen nicht eingeschaltet.", 409)
         return {"ok": True}
 
     def _act_atem(self, args: dict) -> dict:

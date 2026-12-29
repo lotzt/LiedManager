@@ -18,6 +18,7 @@ KEY_ATEM_IP = "atem_ip"                             # IP-Adresse des ATEM-Mische
 KEY_ATEM_PRES_CHANNEL = "atem_pres_channel"         # ATEM-Eingang für Präsentation/Pausentimer
 KEY_ATEM_CAM_CHANNEL = "atem_cam_channel"           # ATEM-Eingang für die Seitenleisten-Kamera
 KEY_ATEM_DEFAULT_CHANNEL = "atem_default_channel"   # ATEM-Eingang nach dem Schließen
+KEY_ATEM_NAMES = "atem_channel_names"             # JSON: Namen der Eingänge 1–4 (für Programm und Website)
 KEY_ATEM_START_CHANNEL = "atem_start_channel"       # ATEM-Eingang beim Programmstart (0 = Schwarz)
 KEY_AUDIO_1_NAME = "audio_1_name"                  # Anzeigename von Audio 1 (z. B. „Piano“)
 KEY_AUDIO_2_NAME = "audio_2_name"                  # Anzeigename von Audio 2 (z. B. „Gesang“)
