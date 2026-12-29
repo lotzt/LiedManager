@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from database import DatabaseManager
 from paths import resolve_db_path
-from services import atem, media_kinds, songlog, songplan, xair
+from services import atem, media_kinds, songlog, songplan
 from services.gong import Gong
 from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
@@ -429,7 +429,6 @@ class MainWindow(QMainWindow):
         self.remote.shutdown()
         self.uploader.shutdown()
         self.db.close()
-        xair.shutdown()
         atem.wait_idle()
         event.accept()
 

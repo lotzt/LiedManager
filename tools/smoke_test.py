@@ -817,65 +817,6 @@ def test_history_and_problem_report(tmp) -> None:
     assert problem_report.fingerprint("E 5", "File a, line 1") == problem_report.fingerprint("E 7", "File a, line 9")
 
 
-def test_xair() -> None:
-    """X AIR: OSC-Pakete und Steuerung gegen ein Schein-Pult (UDP auf dem eigenen Rechner)."""
-    import socket
-    import threading
-    import time
-
-    from services import xair
-
-    assert xair.osc_decode(xair.osc_encode("/ch/01/mix/fader", 0.75)) == ("/ch/01/mix/fader", [0.75])
-    assert xair.osc_decode(xair.osc_encode("/ch/03/mix/on", 0)) == ("/ch/03/mix/on", [0])
-    assert xair.osc_decode(xair.osc_encode("/ch/02/config/name", "Pastor")) == ("/ch/02/config/name", ["Pastor"])
-    assert abs(xair.fader_db(0.75) - 0.0) < 1e-6 and xair.fader_db(0) == float("-inf")
-    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    server.bind(("127.0.0.1", 0))
-    server.settimeout(0.3)
-    received, stop = [], threading.Event()
-    values = {"/ch/02/mix/fader": 0.6, "/ch/02/mix/on": 1, "/ch/02/config/name": "Pastor"}
-
-    def fake_mixer():
-        while not stop.is_set():
-            try:
-                data, addr = server.recvfrom(4096)
-            except socket.timeout:
-                continue
-            decoded = xair.osc_decode(data)
-            received.append(decoded)
-            if decoded and not decoded[1] and decoded[0] in values:
-                server.sendto(xair.osc_encode(decoded[0], values[decoded[0]]), addr)
-
-    thread = threading.Thread(target=fake_mixer, daemon=True)
-    thread.start()
-    mixer = xair.XAirMixer("127.0.0.1", server.getsockname()[1])
-    mixer.start()
-    try:
-        deadline = time.time() + 5
-        while time.time() < deadline and not (mixer.connected and mixer.state()["channels"][1]["name"]):
-            time.sleep(0.05)
-        channel = mixer.state()["channels"][1]
-        assert mixer.connected and channel["name"] == "Pastor" and abs(channel["level"] - 0.6) < 1e-3 and channel["mute"] is False
-        mixer.set_level(2, 0.4)
-        mixer.set_mute(2, True)
-        time.sleep(0.4)
-        assert any(r and r[1] and r[0] == "/ch/02/mix/fader" and abs(r[1][0] - 0.4) < 1e-3 for r in received), "Fader-Befehl fehlt"
-        assert ("/ch/02/mix/on", [0]) in received, "Mute-Befehl fehlt"
-        received.clear()
-        mixer.mute_all()
-        time.sleep(0.4)
-        assert all((f"/ch/{n:02d}/mix/on", [0]) in received for n in range(1, 9)), "Alle-stumm fehlt"
-        try:
-            mixer.set_level(9, 0.5)
-            raise AssertionError("Kanal 9 darf es nicht geben")
-        except ValueError:
-            pass
-    finally:
-        mixer.stop()
-        stop.set()
-        server.close()
-
-
 def test_new_features(tmp: Path) -> None:
     """Lied mit fehlerhaftem Text behält seine Medien, Aufnahmen-Upload mit Fortsetzen, vorgemerkte Bilder abholen."""
     import base64
@@ -1461,7 +1402,6 @@ def main() -> int:
         test_remote_relay(tmp)
         test_remote_site()
         test_new_features(tmp)
-        test_xair()
         test_history_and_problem_report(tmp)
     assert not UpdateController(window, repo="").available, "ohne Repository muss der Updater aus sein"
     dialog = SettingsDialog(window, updates_available=False)
@@ -1642,7 +1582,7 @@ def main() -> int:
     dialog = _SettingsDialog(window)
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
-    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Mischpult", "Remote"], tab_names
+    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Videomischer", "Remote"], tab_names
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)
@@ -1651,8 +1591,7 @@ def main() -> int:
     assert page(2).isAncestorOf(dialog.songlog_checkbox) and page(2).isAncestorOf(dialog.ccli_report_btn)
     assert page(3).isAncestorOf(dialog.rec_path_input) and page(3).isAncestorOf(dialog.wp_checkbox)
     assert page(4).isAncestorOf(dialog.cam1_combo) and page(4).isAncestorOf(dialog.permanent_screen_combo)
-    assert page(5).isAncestorOf(dialog.atem_ip_input) and page(5).isAncestorOf(dialog.xair_ip_input), \
-        "ATEM und X AIR gehören zusammen in den Reiter Mischpult"
+    assert page(5).isAncestorOf(dialog.atem_ip_input), "ATEM gehört in den Reiter Videomischer"
     assert page(6).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
     for key in LEGACY_KEYS:                                   # alte Einstellungen (auch die PIN im Klartext) werden entfernt
         app_settings().setValue(key, "alt")

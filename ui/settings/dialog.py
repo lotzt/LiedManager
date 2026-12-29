@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QVBoxLayout,
 )
 
-from services import autostart, devices, screens, site_access, songlog, xair
+from services import autostart, devices, screens, site_access, songlog
 from services.remote_relay import device_name
 from services.settings import app_settings
 from services.settings_keys import (
@@ -97,7 +97,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
                                                 ("Gespielte Lieder", songlog["songlog"], songlog["ccli"])))),
             ("Audio", self._page(audio["devices"], recordings)),
             ("Kamera", self._page(*cameras)),
-            ("Mischpult", self._page(mixer["atem"], mixer["xair"])),   # Video- und Tonmischer an einer Stelle
+            ("Videomischer", self._page(mixer["atem"])),
             ("Remote", self._page(remote["remote"])),
         )
         for index, (label, page) in enumerate(entries):
@@ -213,8 +213,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         self.atem_enabled_checkbox.setChecked(s.value(KEY_ATEM_ENABLED, False, type=bool))
         self.atem_ip_input.setText(s.value(KEY_ATEM_IP, "", type=str))
-        self.xair_enabled_checkbox.setChecked(s.value(xair.KEY_ENABLED, False, type=bool))
-        self.xair_ip_input.setText(s.value(xair.KEY_IP, "", type=str))
         self.atem_pres_spin.setValue(s.value(KEY_ATEM_PRES_CHANNEL, 3, type=int))
         self.atem_cam_spin.setValue(s.value(KEY_ATEM_CAM_CHANNEL, 4, type=int))
         self.atem_default_spin.setValue(s.value(KEY_ATEM_DEFAULT_CHANNEL, 1, type=int))
@@ -292,8 +290,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(KEY_ATEM_ENABLED, self.atem_enabled_checkbox.isChecked())
         s.setValue(KEY_ATEM_IP, self.atem_ip_input.text().strip())
-        s.setValue(xair.KEY_ENABLED, self.xair_enabled_checkbox.isChecked())
-        s.setValue(xair.KEY_IP, self.xair_ip_input.text().strip())
         s.setValue(KEY_ATEM_PRES_CHANNEL, self.atem_pres_spin.value())
         s.setValue(KEY_ATEM_CAM_CHANNEL, self.atem_cam_spin.value())
         s.setValue(KEY_ATEM_DEFAULT_CHANNEL, self.atem_default_spin.value())
@@ -325,5 +321,4 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         s.setValue(KEY_PERMANENT_CAMERA, self.permanent_camera_combo.currentData() or 0)
         s.setValue(KEY_PERMANENT_SCREEN, self.permanent_screen_combo.currentData() or "")
         s.sync()
-        xair.configure()                       # Mischpult-Verbindung mit den neuen Einstellungen starten/stoppen
         self.accept()

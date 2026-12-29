@@ -19,7 +19,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, QSize, Qt, QTime, QTimer, 
 from PyQt6.QtGui import QImageReader
 
 from paths import user_data_dir
-from services import atem, image_plans, media_kinds, site_access, songplan, xair
+from services import atem, image_plans, media_kinds, site_access, songplan
 from services.recorder import IDLE
 from services.remote_common import RemoteError
 from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdialog)
@@ -388,7 +388,6 @@ class RemoteController(QObject):
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
                      "channels": {kind: settings.value(key, default, type=int)
                                   for kind, (key, default) in atem.CHANNELS.items()}},
-            "mixer": xair.state(),
             "sync": {"enabled": w.sync.enabled(), "status": w.sync.status},
         }
 
@@ -555,30 +554,6 @@ class RemoteController(QObject):
         if kind not in atem.CHANNELS:
             raise RemoteError("Unbekannter Kanal.", 400)
         atem.switch(kind)
-        return {"ok": True}
-
-    def _mixer(self):
-        mixer = xair.mixer()
-        if mixer is None:
-            raise RemoteError("Das Mischpult ist in den Einstellungen nicht eingeschaltet.", 409)
-        return mixer
-
-    def _act_mixer_level(self, args: dict) -> dict:
-        try:
-            self._mixer().set_level(int(args.get("channel", 0)), float(args.get("level", 0)))
-        except (TypeError, ValueError):
-            raise RemoteError("Ungültiger Kanal oder Wert.", 400)
-        return {"ok": True}
-
-    def _act_mixer_mute(self, args: dict) -> dict:
-        try:
-            self._mixer().set_mute(int(args.get("channel", 0)), bool(args.get("mute", True)))
-        except (TypeError, ValueError):
-            raise RemoteError("Ungültiger Kanal.", 400)
-        return {"ok": True}
-
-    def _act_mixer_mute_all(self, args: dict) -> dict:
-        self._mixer().mute_all()
         return {"ok": True}
 
     def _act_gong(self, args: dict) -> dict:

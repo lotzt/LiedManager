@@ -1,4 +1,4 @@
-"""Reiter „Mischpult“: ATEM-Videomischer und Behringer X AIR."""
+"""Reiter „Videomischer“: ATEM-Videomischer."""
 import threading
 
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -68,17 +68,8 @@ class MixerTab:
             first_items.append(missing)
         first_items += [ip_box, self.atem_status_label]
 
-        self.xair_enabled_checkbox = self._checkbox("Über die Webseite steuern")
-        self.xair_enabled_checkbox.setToolTip("Kanäle 1–8 in der Web-Fernsteuerung")
-        self.xair_ip_input = self._line_edit("z. B. 192.168.10.50")
-        self.xair_ip_input.setToolTip("IP-Adresse des Pults")
-
-        inputs_caption = QLabel("Eingänge")
-        inputs_caption.setStyleSheet(t.caption_style())
         return {
             "atem": self._card(*first_items, inputs_caption, grid, title="ATEM-Mischer"),   # Verbindung und Eingänge in einer Karte
-            "xair": self._card(self.xair_enabled_checkbox, self._field("IP-Adresse", self.xair_ip_input), title="Behringer X AIR",
-                               info="Lauter, leiser und Mute für die Kanäle 1–8 in der Web-Fernsteuerung."),
         }
 
     def _set_atem_status(self, kind: str, text: str):

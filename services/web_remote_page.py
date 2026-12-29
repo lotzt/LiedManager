@@ -192,12 +192,6 @@ HTML = """<!doctype html>
         <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
       </div>
     </div>
-    <div id="mixerCard" hidden>
-      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
-      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
-      <div id="mixerList"></div>
-      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
-    </div>
     </section>
     <details class="card fold" data-fold="more">
       <summary>Einstellungen</summary>
@@ -430,12 +424,8 @@ input[type=range]::-webkit-slider-thumb {
 }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 6px; border: 0; background: var(--accent-light); }
 
-#mixerMuteAll { margin-top: 14px; width: 100%; justify-content: center; border-color: #C0504D; color: #F0B8B6; }
 #reportsList details { margin: 8px 0; }
 #reportsList pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
-.mixrow { display: grid; grid-template-columns: 44% 1fr 52px; gap: 10px; align-items: center; margin: 10px 0 0; }
-.mixrow .pill { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mixrow .pill.muted { border-color: #C0504D; color: #F0B8B6; background: rgba(192,80,77,.16); }
 .mixdb { text-align: right; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Aufnahme */
@@ -521,7 +511,7 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .fold > :last-child { margin-bottom: 16px; }
 .fold .sub + .sub { margin-top: 14px; }
-.fold .sub, .fold #cams, .fold #atemCard, .fold #mixerCard { margin-top: 10px; }
+.fold .sub, .fold #cams, .fold #atemCard { margin-top: 10px; }
 .fold #thumbs { margin-top: 10px; }
 .row.oneline { flex-wrap: nowrap; }
 .row.oneline .pill { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
@@ -536,7 +526,7 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 #ablageToggle.open svg { transform: rotate(180deg); }
 #recFold .panel { border: 0; background: none; padding: 0; min-height: 0; }
 #camFold #cams { margin: 0; }
-#camFold #atemCard, #camFold #mixerCard { margin: 18px 0 0; }
+#camFold #atemCard { margin: 18px 0 0; }
 #camFold #camList:not(:empty) { margin-bottom: 4px; }
 #camFold .caption { margin-bottom: 10px; }
 #camFold #camList:empty + .row, #camFold #camList:empty { display: none; }
@@ -562,12 +552,6 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1 1 0; height: 38px; border-radius: 19px; border: 1px solid var(--border); background: none; color: var(--text-2); font-size: var(--fs-small); padding: 0 6px; }
 .seg button.on { border-color: var(--accent); color: var(--accent-light); background: var(--accent-tint); }
-#mixerList { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: start; }
-.mixrow { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; grid-template-columns: none; min-width: 0; }
-.mixrow .mixdb { order: 1; font-size: 11px; color: var(--muted); min-height: 14px; }
-.mixrow input[type=range] { order: 2; width: 150px; height: 36px; transform: rotate(-90deg); margin: 57px -57px; flex: none; }
-.mixrow .pill { order: 3; width: 100%; justify-content: center; padding: 0; height: 36px; font-size: 14px; }
-.mixrow .mixname { order: 4; font-size: 11px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; min-height: 14px; }
 .ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
 #pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
 #pauseBtn2 .i-pause { display: none; }
@@ -1137,7 +1121,6 @@ JS = r"""(function () {
     }
     $('camCloseBtn').disabled = !s.cameras.some(function (c) { return c.fullscreen; });
     $('atemCard').hidden = !s.atem.enabled;
-    renderMixer(s.mixer);
     if (s.atem.channels) {
       var names = { presentation: 'Präsentation', camera: 'Kamera', default: 'Standard' };
       Array.prototype.forEach.call(document.querySelectorAll('button[data-atem]'), function (b) {
@@ -1146,95 +1129,6 @@ JS = r"""(function () {
       });
     }
   }
-
-  /* ---------------- Mischpult (X AIR) ---------------- */
-  var mixDrag = {};                       // Kanal -> Zeitpunkt, bis zu dem der Regler nicht überschrieben wird
-  var mixMute = {};
-  function faderDb(level) {
-    if (level <= 0) { return '−∞'; }
-    var db = level >= 0.5 ? level * 40 - 30 : level >= 0.25 ? level * 80 - 50 : level >= 0.0625 ? level * 160 - 70 : level * 480 - 90;
-    return (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1);
-  }
-  function renderMixer(mx) {
-    var card = $('mixerCard');
-    card.hidden = !mx;
-    if (card.hidden) { return; }
-    var chip = $('mixerState');
-    var off = !mx.enabled;
-    $('mixerOff').hidden = !off;
-    $('mixerList').hidden = off;
-    $('mixerMuteAll').hidden = off;
-    chip.textContent = off ? 'aus' : mx.connected ? 'verbunden' : 'nicht erreichbar';
-    if (off) { return; }
-    var list = $('mixerList');
-    var channels = mx.channels || [];
-    if (list.children.length !== channels.length) {
-      list.textContent = '';
-      channels.forEach(function (ch) {
-        var row = el('div', 'mixrow');
-        row.dataset.ch = String(ch.n);
-        var mute = el('button', 'pill', '');
-        mute.type = 'button';
-        mute.dataset.mute = String(ch.n);
-        mute.title = 'Kanal stummschalten / wieder einschalten';
-        var fader = el('input', '');
-        fader.type = 'range'; fader.min = '0'; fader.max = '1'; fader.step = '0.005'; fader.value = '0';
-        fader.dataset.fader = String(ch.n);
-        fader.title = 'Lauter / leiser';
-        fader.setAttribute('aria-label', 'Lautstärke Kanal ' + ch.n);
-        var db = el('span', 'mixdb', '');
-        var nm = el('span', 'mixname', '');
-        row.appendChild(mute); row.appendChild(fader); row.appendChild(db); row.appendChild(nm);
-        list.appendChild(row);
-      });
-    }
-    channels.forEach(function (ch, i) {
-      var row = list.children[i];
-      var mute = row.children[0], fader = row.children[1], db = row.children[2];
-      mixMute[ch.n] = !!ch.mute;
-      mute.textContent = String(ch.n);
-      mute.title = (ch.name ? ch.name + ' – ' : '') + 'Kanal stummschalten / wieder einschalten';
-      row.children[3].textContent = ch.name || '';
-      mute.classList.toggle('muted', !!ch.mute);
-      if (ch.level !== null && ch.level !== undefined && !(mixDrag[ch.n] > Date.now())) {
-        fader.value = String(ch.level);
-        fader.style.setProperty('--p', (ch.level * 100) + '%');
-        db.textContent = faderDb(ch.level);
-      }
-    });
-  }
-  function bindMixer() {
-    var list = $('mixerList');
-    list.addEventListener('input', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 2500;
-      f.style.setProperty('--p', (Number(f.value) * 100) + '%');
-      f.parentNode.children[2].textContent = faderDb(Number(f.value));
-    });
-    list.addEventListener('change', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 1500;
-      actQuiet('mixer_level', { channel: Number(f.dataset.fader), level: Number(f.value) });
-    });
-    list.addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-mute]');
-      if (!b) { return; }
-      var n = Number(b.dataset.mute);
-      var next = !mixMute[n];
-      mixMute[n] = next;
-      b.classList.toggle('muted', next);
-      actQuiet('mixer_mute', { channel: n, mute: next });
-    });
-  }
-  bindMixer();
-  $('mixerMuteAll').addEventListener('click', function () {
-    Array.prototype.forEach.call(document.querySelectorAll('#mixerList button[data-mute]'), function (b) {
-      mixMute[Number(b.dataset.mute)] = true; b.classList.add('muted');
-    });
-    actQuiet('mixer_mute_all', {});
-  });
 
   var pauseOpen = false;
   var maxLines = 11, maxTotal = 51, maxChars = 50, pauseFit = null;

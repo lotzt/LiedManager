@@ -26,10 +26,6 @@ def test_new_features(tmp):
     smoke_test.test_new_features(tmp)
 
 
-def test_xair(app):
-    smoke_test.test_xair()
-
-
 def test_history_and_problem_report(tmp):
     smoke_test.test_history_and_problem_report(tmp)
 
