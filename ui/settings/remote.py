@@ -51,6 +51,9 @@ class RemoteTab:
         self.ftp_status_label.setWordWrap(True)
         self.ftp_status_label.setStyleSheet(t.hint_style())
         self.site_upload_done.connect(self._upload_finished)
+        self.wizard_btn = self._outline_button("Einrichtungsassistent …")
+        self.wizard_btn.setToolTip("Führt Schritt für Schritt durch Adresse, Token, Hochladen und Prüfung")
+        self.wizard_btn.clicked.connect(self._open_wizard)
         return {
             "update": self._card(self._two_fields(self._field("FTP-Server", self.ftp_host_input),
                                                   self._field("Ordner auf dem Server", self.ftp_dir_input),
@@ -65,10 +68,16 @@ class RemoteTab:
                                  self._two_fields(self._field("Adresse der Website", self.site_url_input),
                                                   self._field("Token", self.site_token_input),
                                                   self._field("Name dieses Computers", self.device_name_input)),
-                                 self.site_status_label,
+                                 self.site_status_label, self.wizard_btn,
                                  title="Remote-Steuerung",
                                  info="Bedienung per Handy. LiedManager muss laufen; die PIN steht in remote.php."),
         }
+
+    def _open_wizard(self) -> None:
+        main = self.parent()
+        if main is not None and hasattr(main, "open_setup_wizard"):
+            self.accept()                          # Einstellungen schließen (speichert), der Assistent öffnet danach
+            main.open_setup_wizard()
 
     def load_ftp_fields(self) -> None:
         values = site_upload.saved()

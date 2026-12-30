@@ -1404,6 +1404,20 @@ def main() -> int:
         test_new_features(tmp)
         test_history_and_problem_report(tmp)
     assert not UpdateController(window, repo="").available, "ohne Repository muss der Updater aus sein"
+    from ui.setup_wizard import SetupWizard
+    wizard = SetupWizard(window)                       # Einrichtungsassistent: Aufbau und Seitenwechsel
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.ACCESS
+    wizard._next()                                     # ohne Adresse und Token geht es nicht weiter
+    assert wizard.stack.currentIndex() == wizard.ACCESS and wizard.error.text()
+    wizard.url_input.setText("https://example.org/steuerung/remote.php")
+    wizard.token_input.setText("x" * 20)
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.UPLOAD and wizard.ftp_dir.text() == "steuerung"
+    wizard.close()
+    for tab_remote in (SettingsDialog(window, updates_available=False),):
+        assert tab_remote.wizard_btn is not None and tab_remote.ftp_button is not None
+        tab_remote.close()
     dialog = SettingsDialog(window, updates_available=False)
     assert not dialog.update_check_btn.isEnabled() and "nicht eingerichtet" in dialog.update_status_label.text()
     dialog.close()

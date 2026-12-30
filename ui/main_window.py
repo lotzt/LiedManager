@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
+        QTimer.singleShot(1500, self._offer_setup_wizard)    # Erststart: Website einrichten
         QTimer.singleShot(20000, self._startup_check)     # Selbstprüfung, wenn Kameras und Verbindung Zeit hatten
 
     # ------------------------------------------------------------------
@@ -246,6 +247,17 @@ class MainWindow(QMainWindow):
         self.pausentimer.running_changed.connect(
             lambda running: self.close_beamer_windows(keep="pause") if running else None)   # Pausenfolie ersetzt Lied/Bilder/Kamera
         # keep="pause": der Mischer bleibt auf „Präsentation“ (sonst schaltete das Schließen ihn gleich wieder zurück)
+
+    def _offer_setup_wizard(self):
+        from ui import setup_wizard
+        if setup_wizard.should_offer():
+            self.open_setup_wizard()
+
+    def open_setup_wizard(self):
+        from ui.setup_wizard import SetupWizard
+        if SetupWizard(self).exec():
+            self.remote.configure()                           # Fernsteuerung startet gleich mit den neuen Angaben
+            self.sync.configure()
 
     def _startup_check(self):
         """Prüft einmal nach dem Start, ob Datenbank, Kameras, Videomischer und Website zu den Einstellungen passen."""
