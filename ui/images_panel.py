@@ -530,6 +530,20 @@ class ImagesPanel(QWidget):
         self.music_bar.hide()
         layout.addWidget(self.music_bar)
 
+        # „Rückgängig“ nach dem Entfernen (für kurze Zeit)
+        self._undo = []
+        self._undo_timer = QTimer(self)
+        self._undo_timer.setSingleShot(True)
+        self._undo_timer.timeout.connect(self._finish_undo)
+        self.undo_btn = QPushButton("↶ Rückgängig")
+        self.undo_btn.setFixedHeight(30)
+        self.undo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.undo_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.undo_btn.setStyleSheet(t.pill_button_style(radius=15, font_size=12))
+        self.undo_btn.clicked.connect(self.undo_remove)
+        self.undo_btn.hide()
+        layout.addWidget(self.undo_btn)
+
         # Leerer Zustand: gleiche Optik wie ein freier Kamera-Platz
         self.empty_label = QLabel("Bilder oder Ordner\nhierher ziehen")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -643,12 +657,44 @@ class ImagesPanel(QWidget):
         if self._music_length:
             self.audio_seek_requested.emit(round(self.music_slider.value() * self._music_length / 1000))
 
-    def remove_selected(self) -> None:
+    UNDO_SECONDS = 15
+
+    def _remember_removed(self, entries: list) -> None:
+        """Merkt Entferntes (Zeile, Pfad) für „Rückgängig“; Dateien werden erst nach Ablauf der Frist wirklich gelöscht."""
+        self._finish_undo()
+        self._undo = entries
+        count = len(entries)
+        self.undo_btn.setText("↶ Rückgängig" if count == 1 else f"↶ {count} Einträge zurückholen")
+        self.undo_btn.show()
+        self._undo_timer.start(self.UNDO_SECONDS * 1000)
+
+    def _finish_undo(self) -> None:
+        """Frist vorbei (oder neues Entfernen): jetzt gelten die Einträge als endgültig entfernt."""
+        self._undo_timer.stop()
+        for _row, path in self._undo:
+            _discard_upload(path)
+        self._undo = []
+        self.undo_btn.hide()
+
+    def undo_remove(self) -> None:
+        entries, self._undo = self._undo, []
+        self._undo_timer.stop()
+        self.undo_btn.hide()
+        for row, path in entries:                    # in der alten Reihenfolge: jede Zeile steht wieder an ihrer Stelle
+            added, _failed = self.add_paths([path])
+            if added and row < self.list.count() - 1:
+                self.move_row(self.list.count() - 1, row)
+        self.order_changed.emit()
+
+    def remove_selected(self, undoable: bool = True) -> None:
         row = self.list.currentRow()
         if row < 0:
             return
         self.list.takeItem(row)
-        _discard_upload(self._paths[row])
+        if undoable:
+            self._remember_removed([(row, self._paths[row])])
+        else:
+            _discard_upload(self._paths[row])
         del self._paths[row]
         if self.list.count():
             self.list.set_current_row_visible(min(row, self.list.count() - 1))
@@ -669,15 +715,16 @@ class ImagesPanel(QWidget):
         self.order_changed.emit()
         return True
 
-    def remove_row(self, row: int) -> None:
-        """Ein bestimmtes Bild entfernen (✕ am Bild)."""
+    def remove_row(self, row: int, undoable: bool = True) -> None:
+        """Ein bestimmtes Bild entfernen (✕ am Bild). ``undoable=False`` für automatisches Aufräumen (Termine)."""
         if 0 <= row < self.list.count():
             self.list.set_current_row_visible(row)
-            self.remove_selected()
+            self.remove_selected(undoable)
 
     def clear(self) -> None:
-        for path in self._paths:
-            _discard_upload(path)
+        entries = list(enumerate(self._paths))
+        if entries:
+            self._remember_removed(entries)
         self.list.clear()
         self._paths.clear()
         self._after_change()

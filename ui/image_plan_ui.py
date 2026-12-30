@@ -87,7 +87,7 @@ class ImagePlanController(QObject):
         prefix = str(folder) + os.sep
         for path in [p for p in panel.paths() if p in paths or p.startswith(prefix)]:
             if path in panel.paths():
-                panel.remove_row(panel.paths().index(path))
+                panel.remove_row(panel.paths().index(path), undoable=False)
 
     def remove_file(self, day_key: str, index: int) -> bool:
         entry = image_plans.find(self.plans, day_key)
@@ -156,7 +156,7 @@ class ImagePlanController(QObject):
             prefix = str(folder) + os.sep
             for path in [p for p in panel.paths() if p in entry["paths"] or p.startswith(prefix)]:   # auch PDF-Seiten
                 if path in panel.paths():
-                    panel.remove_row(panel.paths().index(path))
+                    panel.remove_row(panel.paths().index(path), undoable=False)
             shutil.rmtree(folder, ignore_errors=True)
             self.plans.remove(entry)
             changed = True
