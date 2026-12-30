@@ -253,7 +253,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
   <button id="dockClose" class="dockbtn" type="button" title="Schließt alles, was auf dem Beamer zu sehen ist (Lied, Bilder, Kamera)"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>Beamer leer</button>
 </nav>
 
-<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><button id="viewerClose" class="round" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><div id="viewerStack" class="vstack"></div><button id="viewerClose" class="round" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="__SELF__?asset=js"></script>
 </body>
@@ -520,6 +520,10 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .cam .name { font-weight: 500; }
 .viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10,8,7,.97); display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer.stack > img { display: none; }
+.viewer:not(.stack) .vstack { display: none; }
+.vstack { overflow: auto; width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 8px 28px; }
+.vstack img { max-width: 100%; max-height: none; height: auto; background: #fff; border-radius: 8px; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
 .thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
 .datefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
@@ -1425,6 +1429,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         add.setAttribute('aria-label', 'Nr. ' + song.nummer + ' vormerken');
         add.dataset.plan = String(song.nummer);
         item.appendChild(add);
+        if (data.offline && song.k) {                      /* Programm aus: Notenbilder kommen aus dem Datenbank-Abgleich */
+          var pic = el('button', 'add', 'Bild');
+          pic.type = 'button';
+          pic.title = 'Bilder dieses Liedes ansehen';
+          pic.dataset.imgk = song.k;
+          pic.dataset.imgtitle = song.nummer + ' ' + (song.titel || '');
+          item.appendChild(pic);
+        }
         list.appendChild(item);
       });
       if (data.more) { list.appendChild(el('li', 'muted', 'Weitere Treffer – bitte genauer suchen')); }
@@ -1452,6 +1464,8 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('results', 'click', function (e) {
     var plus = e.target.closest('button[data-plan]');
     if (plus) { planAdd(plus.dataset.plan, true); return; }
+    var pic = e.target.closest('button[data-imgk]');
+    if (pic) { openSongImages(pic.dataset.imgk, pic.dataset.imgtitle); return; }
     var btn = e.target.closest('button[data-rowid]');
     if (!btn) { return; }
     if (document.body.classList.contains('offline')) { planAdd(btn.dataset.nummer); return; }
@@ -1620,7 +1634,33 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     $('viewer').querySelector('img').src = src;
     $('viewer').hidden = false;
   }
-  function closeViewer() { $('viewer').hidden = true; $('viewer').querySelector('img').removeAttribute('src'); }
+  function closeViewer() {
+    $('viewer').hidden = true;
+    $('viewer').classList.remove('stack');
+    $('viewer').querySelector('img').removeAttribute('src');
+    $('viewerStack').querySelectorAll('img').forEach(function (i) { URL.revokeObjectURL(i.src); });
+    $('viewerStack').textContent = '';
+  }
+  /* Alle Bilder eines Liedes untereinander (aus dem Datenbank-Abgleich, geht auch bei ausgeschaltetem Programm) */
+  function openSongImages(key, title) {
+    var stack = $('viewerStack');
+    var loads = [0, 1, 2, 3].map(function (n) {
+      return request('GET', '/api/songimg/' + n + '?k=' + encodeURIComponent(key)).then(function (blob) { return blob; }, function () { return null; });
+    });
+    Promise.all(loads).then(function (blobs) {
+      blobs = blobs.filter(function (b) { return b; });
+      if (!blobs.length) { toast('Zu „' + title.trim() + '“ liegen keine Bilder im Abgleich.', true); return; }
+      stack.textContent = '';
+      blobs.forEach(function (b, i) {
+        var img = el('img');
+        img.alt = 'Bild ' + (i + 1) + ' von ' + title;
+        img.src = URL.createObjectURL(b);
+        stack.appendChild(img);
+      });
+      $('viewer').classList.add('stack');
+      $('viewer').hidden = false;
+    });
+  }
   on('viewer', 'click', closeViewer);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) { closeViewer(); } });
   on('songThumbs', 'click', function (e) {
@@ -2233,7 +2273,7 @@ function offline_search(PDO $db, string $raw): array {
     $reply = function (array $rows): array {
         $songs = [];
         foreach (array_slice($rows, 0, SEARCH_MAX) as $row) {
-            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel']];
+            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel'], 'k' => (string)($row['k'] ?? '')];
         }
         return ['songs' => $songs, 'more' => count($rows) > SEARCH_MAX, 'offline' => true];
     };

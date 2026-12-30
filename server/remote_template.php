@@ -563,7 +563,7 @@ function offline_search(PDO $db, string $raw): array {
     $reply = function (array $rows): array {
         $songs = [];
         foreach (array_slice($rows, 0, SEARCH_MAX) as $row) {
-            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel']];
+            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel'], 'k' => (string)($row['k'] ?? '')];
         }
         return ['songs' => $songs, 'more' => count($rows) > SEARCH_MAX, 'offline' => true];
     };
