@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from database import DatabaseManager
 from paths import resolve_db_path
-from services import atem, media_kinds, songlog, songplan
+from services import atem, media_kinds, selfcheck, site_access, songlog, songplan
 from services.gong import Gong
 from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
+        QTimer.singleShot(20000, self._startup_check)     # Selbstprüfung, wenn Kameras und Verbindung Zeit hatten
 
     # ------------------------------------------------------------------
     # Aufbau
@@ -245,6 +246,25 @@ class MainWindow(QMainWindow):
         self.pausentimer.running_changed.connect(
             lambda running: self.close_beamer_windows(keep="pause") if running else None)   # Pausenfolie ersetzt Lied/Bilder/Kamera
         # keep="pause": der Mischer bleibt auf „Präsentation“ (sonst schaltete das Schließen ihn gleich wieder zurück)
+
+    def _startup_check(self):
+        """Prüft einmal nach dem Start, ob Datenbank, Kameras, Videomischer und Website zu den Einstellungen passen."""
+        from services.settings import app_settings
+        from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME
+        settings = app_settings()
+        slots = self.camera_panel.slots
+        found = selfcheck.problems(
+            db_available=self.db.available,
+            camera_states=[getattr(slot, "state", "") for slot in slots],
+            camera_names=[str(settings.value(key, "", type=str)) for key in (KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME)],
+            atem_enabled=bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
+            atem_ip=str(settings.value(KEY_ATEM_IP, "", type=str)),
+            atem_module=atem.available(),
+            site_enabled=self.remote.site_enabled(), site_status=self.remote.site_status,
+            site_url=self.remote.site_url(), site_token=bool(site_access.token()))
+        self.startup_problems = found
+        if found:
+            QMessageBox.information(self, "Beim Start aufgefallen", "\n\n".join("• " + line for line in found))
 
     def _show_error(self, title: str, message: str):
         QMessageBox.warning(self, title, message)
