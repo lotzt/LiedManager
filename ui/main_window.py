@@ -249,8 +249,9 @@ class MainWindow(QMainWindow):
         # keep="pause": der Mischer bleibt auf „Präsentation“ (sonst schaltete das Schließen ihn gleich wieder zurück)
 
     def _offer_setup_wizard(self):
+        from services.settings import TEST_DIR_ENV
         from ui import setup_wizard
-        if setup_wizard.should_offer():
+        if not os.environ.get(TEST_DIR_ENV) and setup_wizard.should_offer():      # in Tests nie ein Fenster öffnen
             self.open_setup_wizard()
 
     def open_setup_wizard(self):
@@ -261,7 +262,9 @@ class MainWindow(QMainWindow):
 
     def _startup_check(self):
         """Prüft einmal nach dem Start, ob Datenbank, Kameras, Videomischer und Website zu den Einstellungen passen."""
-        from services.settings import app_settings
+        from services.settings import TEST_DIR_ENV, app_settings
+        if os.environ.get(TEST_DIR_ENV):
+            return                                              # in Tests nie ein Fenster öffnen
         from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME
         settings = app_settings()
         slots = self.camera_panel.slots
