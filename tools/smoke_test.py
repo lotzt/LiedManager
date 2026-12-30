@@ -755,9 +755,25 @@ def test_pausenfolie(tmp, window, app) -> None:
     old_day, today = date.today() - timedelta(days=3), date.today()
     panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
     assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
+    from services import announce_dates as _ad
+    _marks = {}
+    _l, _c = _ad.process([f"Heute {today:%d.%m}", "Immer"], today, _marks)
+    assert _l == ["Heute HEUTE", "Immer"] and _marks, "HEUTE wird nicht gemerkt"
+    _l, _c = _ad.process(_l, today + timedelta(days=1), _marks)
+    assert _l == ["Immer"] and _c and not _marks, "HEUTE vom Vortag muss gelöscht werden"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
+    # Beim Wechsel der Pausenfolie/Jahreszeit darf nichts still gekürzt werden: zu breite Zeile bleibt, Beamer kürzt
+    panel.text_edit.blockSignals(True)
+    panel.text_edit.setPlainText("W" * 400)
+    panel.text_edit.blockSignals(False)
+    panel.set_box(box)
+    assert panel.text_edit.toPlainText() == "W" * 400, "zu breite Zeile wurde beim Feldwechsel gekürzt"
+    assert panel.lines() and len(panel.lines()[0]) < 400, "Beamer muss die breite Zeile auf die Feldbreite kürzen"
+    panel.text_edit.setPlainText("W" * 399)
+    assert panel.text_edit.toPlainText() == "W" * 399, "Löschen in einer zu breiten Zeile muss möglich sein"
+    panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText(old_text)
     timer = window.pausentimer
     from PyQt6.QtCore import QTime
@@ -799,65 +815,6 @@ def test_history_and_problem_report(tmp) -> None:
     assert "anna" not in problem_report.scrub("/Users/anna/x token=abc")
     assert "abc" not in problem_report.scrub("token=abc")
     assert problem_report.fingerprint("E 5", "File a, line 1") == problem_report.fingerprint("E 7", "File a, line 9")
-
-
-def test_xair() -> None:
-    """X AIR: OSC-Pakete und Steuerung gegen ein Schein-Pult (UDP auf dem eigenen Rechner)."""
-    import socket
-    import threading
-    import time
-
-    from services import xair
-
-    assert xair.osc_decode(xair.osc_encode("/ch/01/mix/fader", 0.75)) == ("/ch/01/mix/fader", [0.75])
-    assert xair.osc_decode(xair.osc_encode("/ch/03/mix/on", 0)) == ("/ch/03/mix/on", [0])
-    assert xair.osc_decode(xair.osc_encode("/ch/02/config/name", "Pastor")) == ("/ch/02/config/name", ["Pastor"])
-    assert abs(xair.fader_db(0.75) - 0.0) < 1e-6 and xair.fader_db(0) == float("-inf")
-    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    server.bind(("127.0.0.1", 0))
-    server.settimeout(0.3)
-    received, stop = [], threading.Event()
-    values = {"/ch/02/mix/fader": 0.6, "/ch/02/mix/on": 1, "/ch/02/config/name": "Pastor"}
-
-    def fake_mixer():
-        while not stop.is_set():
-            try:
-                data, addr = server.recvfrom(4096)
-            except socket.timeout:
-                continue
-            decoded = xair.osc_decode(data)
-            received.append(decoded)
-            if decoded and not decoded[1] and decoded[0] in values:
-                server.sendto(xair.osc_encode(decoded[0], values[decoded[0]]), addr)
-
-    thread = threading.Thread(target=fake_mixer, daemon=True)
-    thread.start()
-    mixer = xair.XAirMixer("127.0.0.1", server.getsockname()[1])
-    mixer.start()
-    try:
-        deadline = time.time() + 5
-        while time.time() < deadline and not (mixer.connected and mixer.state()["channels"][1]["name"]):
-            time.sleep(0.05)
-        channel = mixer.state()["channels"][1]
-        assert mixer.connected and channel["name"] == "Pastor" and abs(channel["level"] - 0.6) < 1e-3 and channel["mute"] is False
-        mixer.set_level(2, 0.4)
-        mixer.set_mute(2, True)
-        time.sleep(0.4)
-        assert any(r and r[1] and r[0] == "/ch/02/mix/fader" and abs(r[1][0] - 0.4) < 1e-3 for r in received), "Fader-Befehl fehlt"
-        assert ("/ch/02/mix/on", [0]) in received, "Mute-Befehl fehlt"
-        received.clear()
-        mixer.mute_all()
-        time.sleep(0.4)
-        assert all((f"/ch/{n:02d}/mix/on", [0]) in received for n in range(1, 9)), "Alle-stumm fehlt"
-        try:
-            mixer.set_level(9, 0.5)
-            raise AssertionError("Kanal 9 darf es nicht geben")
-        except ValueError:
-            pass
-    finally:
-        mixer.stop()
-        stop.set()
-        server.close()
 
 
 def test_new_features(tmp: Path) -> None:
@@ -1124,16 +1081,43 @@ def main() -> int:
     window.side_panel.show_tab(TAB_IMAGES)
     window.side_panel.show_tab(TAB_CAMERA)
 
-    # Doppelklick auf ein laufendes Kamerabild = auf den Beamer
+    # Suche: Strg/Cmd+S ist belegt; es wird nur noch Audio 1 verwendet
+    assert window._search_shortcut.key().toString() == "Ctrl+S", "Kürzel für die Suche fehlt"
+    window._refresh_audio_section()
+    assert not window.pill_audio2.isVisible(), "es wird nur noch Audio 1 verwendet"
+
+    # Kamera-Zeitplan: außerhalb der eingestellten Zeiten laufen die Kameras nicht, leer = immer
+    import datetime as _dtm
+    from services.settings_keys import KEY_CAMERA_AUTO
+    _app_settings().setValue(KEY_CAMERA_AUTO, "So 9:30-12:00")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 10, 0)), "Sonntag 10:00 liegt im Zeitplan"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 13, 0)), "Sonntag 13:00 liegt außerhalb"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "Montag liegt außerhalb"
+    _app_settings().setValue(KEY_CAMERA_AUTO, "")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "ohne Zeiten laufen die Kameras immer"
+
+    # Kamera 1 = Beamer-Bild (nur Vorschau, grüner Rahmen): Doppelklick wirft sie nicht auf den Beamer
+    assert slot.property("output") is True, "Kamera 1 hat keinen dauerhaften Ausgangs-Rahmen"
     fired = []
     slot.fullscreen_toggled.connect(fired.append)
     QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick löst das Beamer-Vollbild nicht aus"
-    camera_panel.close_all_fullscreen()         # sonst setzt das spätere Schließen das Bild wieder auf „läuft“
-    slot.set_state("empty")
-    QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick ohne Kamera darf nichts auslösen"
+    assert fired == [], "Doppelklick auf Kamera 1 (nur Vorschau) darf nichts auslösen"
     slot.fullscreen_toggled.disconnect(fired.append)
+    # Kamera 2 lässt sich per Doppelklick auf den Beamer werfen
+    slot2 = camera_panel.slots[1]
+    assert slot2.property("output") is False
+    slot2.set_state("live")
+    settle()
+    fired = []
+    slot2.fullscreen_toggled.connect(fired.append)
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick löst das Beamer-Vollbild nicht aus"
+    camera_panel.close_all_fullscreen()
+    slot2.set_state("empty")
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick ohne Kamera darf nichts auslösen"
+    slot2.fullscreen_toggled.disconnect(fired.append)
+    slot.set_state("empty")
     settle()
 
     # ---- Bilder-Liste: sanftes Scrollen, kein Springen beim Klicken ---------------------------
@@ -1418,9 +1402,22 @@ def main() -> int:
         test_remote_relay(tmp)
         test_remote_site()
         test_new_features(tmp)
-        test_xair()
         test_history_and_problem_report(tmp)
     assert not UpdateController(window, repo="").available, "ohne Repository muss der Updater aus sein"
+    from ui.setup_wizard import SetupWizard
+    wizard = SetupWizard(window)                       # Einrichtungsassistent: Aufbau und Seitenwechsel
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.ACCESS
+    wizard._next()                                     # ohne Adresse und Token geht es nicht weiter
+    assert wizard.stack.currentIndex() == wizard.ACCESS and wizard.error.text()
+    wizard.url_input.setText("https://example.org/steuerung/remote.php")
+    wizard.token_input.setText("x" * 20)
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.UPLOAD and wizard.ftp_dir.text() == "steuerung"
+    wizard.close()
+    for tab_remote in (SettingsDialog(window, updates_available=False),):
+        assert tab_remote.wizard_btn is not None and tab_remote.ftp_button is not None
+        tab_remote.close()
     dialog = SettingsDialog(window, updates_available=False)
     assert not dialog.update_check_btn.isEnabled() and "nicht eingerichtet" in dialog.update_status_label.text()
     dialog.close()
@@ -1599,7 +1596,7 @@ def main() -> int:
     dialog = _SettingsDialog(window)
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
-    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Mischpult", "Remote"], tab_names
+    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Videomischer", "Remote"], tab_names
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)
@@ -1608,8 +1605,7 @@ def main() -> int:
     assert page(2).isAncestorOf(dialog.songlog_checkbox) and page(2).isAncestorOf(dialog.ccli_report_btn)
     assert page(3).isAncestorOf(dialog.rec_path_input) and page(3).isAncestorOf(dialog.wp_checkbox)
     assert page(4).isAncestorOf(dialog.cam1_combo) and page(4).isAncestorOf(dialog.permanent_screen_combo)
-    assert page(5).isAncestorOf(dialog.atem_ip_input) and page(5).isAncestorOf(dialog.xair_ip_input), \
-        "ATEM und X AIR gehören zusammen in den Reiter Mischpult"
+    assert page(5).isAncestorOf(dialog.atem_ip_input), "ATEM gehört in den Reiter Videomischer"
     assert page(6).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
     for key in LEGACY_KEYS:                                   # alte Einstellungen (auch die PIN im Klartext) werden entfernt
         app_settings().setValue(key, "alt")
@@ -1681,6 +1677,8 @@ def main() -> int:
             action("camera_fullscreen", {"index": 0}, expect=409)
             action("sync_now", expect=409)
             action("atem", {"kind": "zzz"}, expect=400)
+            action("atem_channel", {"channel": 9}, expect=400)
+            action("atem_channel", {"channel": 2}, expect=409)
             action("select", {"rowid": "x"}, expect=400)
             action("gibt_es_nicht", expect=404)
 

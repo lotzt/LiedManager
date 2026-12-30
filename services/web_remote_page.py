@@ -72,8 +72,7 @@ HTML = """<!doctype html>
                title="Suche nach Liednummer (z. B. 12 oder p012), Titel oder Textstelle">
         <button id="planBtn" class="plan-btn" type="button" title="Vorgemerkte Lieder anzeigen" aria-label="Vorgemerkte Lieder" aria-expanded="false">__ICON_LIST__<span id="planCount" class="count" hidden></span></button>
       </div>
-      <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong">__ICON_BELL__</button>
-      <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück">__ICON_PREV__</button>
+      <button id="settingsBtn" class="round" title="Einstellungen" aria-label="Einstellungen" aria-expanded="false">__ICON_GEAR__</button>
     </div>
     <div id="planDrop" class="plandrop" hidden>
       <ol id="planList"></ol>
@@ -91,6 +90,37 @@ HTML = """<!doctype html>
     gespeichert und beim nächsten Start übernommen. Lieder suchen geht auch: antippen merkt sie vor. Alles andere geht
     erst, wenn das Programm läuft.</p>
 
+    <section id="settingsCard" class="card fold" hidden>
+      <div class="cardhead"><h2 class="ctitle">Einstellungen</h2></div>
+    <div id="reportsCard" class="sub" hidden>
+      <div class="caption">Gemeldete Probleme</div>
+      <div id="reportsList"></div>
+      <div class="row"><button id="reportsClearBtn" class="pill" title="Alle gemeldeten Probleme löschen">Liste leeren</button></div>
+    </div>
+    <div class="sub">
+      <div class="caption">Datenbank-Abgleich</div>
+      <p id="syncStatus" class="muted">–</p>
+      <div class="row"><button id="syncBtn" class="pill" title="Änderungen mit den anderen Geräten abgleichen">Jetzt abgleichen</button></div>
+    </div>
+    <div class="sub">
+      <div class="caption">Programm</div>
+      <p id="versionLabel" class="muted"></p>
+      <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
+    </div>
+      <div class="sub">
+        <div class="caption">Textgröße</div>
+        <div class="seg" id="sizeSeg" role="group" aria-label="Textgröße">
+          <button type="button" data-size="1" title="Normale Schrift">Normal</button>
+          <button type="button" data-size="1.12" title="Größere Schrift">Groß</button>
+          <button type="button" data-size="1.25" title="Sehr große Schrift">Sehr groß</button>
+        </div>
+      </div>
+      <div class="sub">
+        <div class="caption">Bereiche</div>
+        <div class="row"><button id="foldResetBtn" class="pill" type="button" title="Klappt alle Bereiche wieder in den Ausgangszustand">Ansicht zurücksetzen</button></div>
+      </div>
+    </section>
+
   <section id="tab-song" class="tabpage">
     <ul id="results" class="list" hidden></ul>
 
@@ -106,7 +136,6 @@ HTML = """<!doctype html>
       <div id="audio" hidden>
         <div id="audioSelect" class="selectrow">
           <button id="a1" class="pill grow" hidden type="button">Piano</button>
-          <button id="a2" class="pill grow" hidden type="button">GL3</button>
           <span id="noAudio" class="noaudio" hidden>Keine Audiodatei vorhanden</span>
         </div>
         <div id="player" class="panel" hidden>
@@ -153,7 +182,7 @@ HTML = """<!doctype html>
     </div>
     <section id="galleryCard" class="card">
       <div class="cardhead">
-        <h2 class="ctitle">Bilder auf dem Beamer</h2>
+        <h2 class="ctitle">Medien</h2>
         <span id="imgBadge" class="badge" hidden>0</span>
         <button id="ablageToggle" class="chev" type="button" title="Ablage ein- oder ausklappen: Bilder, PDFs, Musik und Videos hinzufügen" aria-label="Ablage ein- oder ausklappen" aria-expanded="false">__ICON_DOWN__</button>
       </div>
@@ -179,60 +208,24 @@ HTML = """<!doctype html>
       </div>
     </section>
     <section id="camFold" class="card">
-      <div class="cardhead"><h2 class="ctitle">Kamera &amp; Mischer</h2></div>
+      <div class="cardhead"><h2 class="ctitle">Kamera</h2></div>
     <div id="cams">
       <div id="camList"></div>
       <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
     </div>
     <div id="atemCard" hidden>
-      <div class="caption">ATEM-Mischer schalten</div>
-      <div class="row">
-        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
-        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
-        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
-      </div>
-    </div>
-    <div id="mixerCard" hidden>
-      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
-      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
-      <div id="mixerList"></div>
-      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
+      <div id="atemBtns" class="atem4"></div>
     </div>
     </section>
-    <details class="card fold" data-fold="more">
-      <summary>Einstellungen</summary>
-    <div id="reportsCard" class="sub" hidden>
-      <div class="caption">Gemeldete Probleme</div>
-      <div id="reportsList"></div>
-      <div class="row"><button id="reportsClearBtn" class="pill" title="Alle gemeldeten Probleme löschen">Liste leeren</button></div>
-    </div>
-    <div class="sub">
-      <div class="caption">Datenbank-Abgleich</div>
-      <p id="syncStatus" class="muted">–</p>
-      <div class="row"><button id="syncBtn" class="pill" title="Änderungen mit den anderen Geräten abgleichen">Jetzt abgleichen</button></div>
-    </div>
-    <div class="sub">
-      <div class="caption">Programm</div>
-      <p id="versionLabel" class="muted"></p>
-      <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
-    </div>
-      <div class="sub">
-        <div class="caption">Textgröße</div>
-        <div class="seg" id="sizeSeg" role="group" aria-label="Textgröße">
-          <button type="button" data-size="1" title="Normale Schrift">Normal</button>
-          <button type="button" data-size="1.12" title="Größere Schrift">Groß</button>
-          <button type="button" data-size="1.25" title="Sehr große Schrift">Sehr groß</button>
-        </div>
-      </div>
-      <div class="sub">
-        <div class="caption">Bereiche</div>
-        <div class="row"><button id="foldResetBtn" class="pill" type="button" title="Klappt alle Bereiche wieder in den Ausgangszustand">Ansicht zurücksetzen</button></div>
-      </div>
-    </details>
   </section>
 </div>
 
-<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><button id="viewerClose" class="round" aria-label="Schließen">__ICON_CLOSE__</button></div>
+<nav id="dock" class="dock" hidden aria-label="Schnellzugriff">
+  <button id="gongBtn" class="dockbtn" type="button" title="Gong abspielen"><span class="di">__ICON_BELL__</span>Gong</button>
+  <button id="dockClose" class="dockbtn" type="button" title="Schließt alles, was auf dem Beamer zu sehen ist (Lied, Bilder, Kamera)"><span class="di">__ICON_CLOSE__</span>Beamer leer</button>
+</nav>
+
+<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><div id="viewerStack" class="vstack"></div><button id="viewerClose" class="round" aria-label="Schließen">__ICON_CLOSE__</button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="/app.js"></script>
 </body>
@@ -386,7 +379,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
+body.offline #dock, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
 body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
@@ -430,12 +423,8 @@ input[type=range]::-webkit-slider-thumb {
 }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 6px; border: 0; background: var(--accent-light); }
 
-#mixerMuteAll { margin-top: 14px; width: 100%; justify-content: center; border-color: #C0504D; color: #F0B8B6; }
 #reportsList details { margin: 8px 0; }
 #reportsList pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
-.mixrow { display: grid; grid-template-columns: 44% 1fr 52px; gap: 10px; align-items: center; margin: 10px 0 0; }
-.mixrow .pill { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mixrow .pill.muted { border-color: #C0504D; color: #F0B8B6; background: rgba(192,80,77,.16); }
 .mixdb { text-align: right; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Aufnahme */
@@ -502,6 +491,10 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .cam .name { font-weight: 500; }
 .viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10,8,7,.97); display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer.stack > img { display: none; }
+.viewer:not(.stack) .vstack { display: none; }
+.vstack { overflow: auto; width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 8px 28px; }
+.vstack img { max-width: 100%; max-height: none; height: auto; background: #fff; border-radius: 8px; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
 .thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
 .datefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
@@ -521,7 +514,8 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .fold > :last-child { margin-bottom: 16px; }
 .fold .sub + .sub { margin-top: 14px; }
-.fold .sub, .fold #cams, .fold #atemCard, .fold #mixerCard { margin-top: 10px; }
+.fold .sub, .fold #cams, .fold #atemCard { margin-top: 10px; }
+#settingsCard { margin: 0 0 14px; }
 .fold #thumbs { margin-top: 10px; }
 .row.oneline { flex-wrap: nowrap; }
 .row.oneline .pill { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
@@ -536,7 +530,7 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 #ablageToggle.open svg { transform: rotate(180deg); }
 #recFold .panel { border: 0; background: none; padding: 0; min-height: 0; }
 #camFold #cams { margin: 0; }
-#camFold #atemCard, #camFold #mixerCard { margin: 18px 0 0; }
+#camFold #atemCard { margin: 18px 0 0; }
 #camFold #camList:not(:empty) { margin-bottom: 4px; }
 #camFold .caption { margin-bottom: 10px; }
 #camFold #camList:empty + .row, #camFold #camList:empty { display: none; }
@@ -562,12 +556,21 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1 1 0; height: 38px; border-radius: 19px; border: 1px solid var(--border); background: none; color: var(--text-2); font-size: var(--fs-small); padding: 0 6px; }
 .seg button.on { border-color: var(--accent); color: var(--accent-light); background: var(--accent-tint); }
-#mixerList { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: start; }
-.mixrow { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; grid-template-columns: none; min-width: 0; }
-.mixrow .mixdb { order: 1; font-size: 11px; color: var(--muted); min-height: 14px; }
-.mixrow input[type=range] { order: 2; width: 150px; height: 36px; transform: rotate(-90deg); margin: 57px -57px; flex: none; }
-.mixrow .pill { order: 3; width: 100%; justify-content: center; padding: 0; height: 36px; font-size: 14px; }
-.mixrow .mixname { order: 4; font-size: 11px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; min-height: 14px; }
+#app { padding-bottom: 104px; }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(26,24,23,.0), var(--bg) 28%); }
+.dock[hidden] { display: none; }
+.dockbtn { flex: 1 1 0; min-height: 54px; border-radius: 27px; border: 1px solid var(--accent-border); background: var(--panel); color: var(--pill-text);
+  font-size: var(--fs); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dockbtn:active { background: var(--pressed); }
+.dockbtn .di { display: flex; width: 22px; height: 22px; }
+.dockbtn .di svg { width: 22px; height: 22px; }
+.atem4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.atem4 button { min-height: 64px; border-radius: 14px; border: 1px solid var(--accent-border); background: var(--panel); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
+.atem4 button b { font-size: 22px; font-weight: 500; }
+.atem4 button span { font-size: 11px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
+.atem4 button.live { border: 2px solid #6fcf8f; background: rgba(111,207,143,.12); }
 .ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
 #pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
 #pauseBtn2 .i-pause { display: none; }
@@ -722,6 +725,7 @@ JS = r"""(function () {
     clearInterval(pollTimer);
     pollTimer = null;
     $('app').hidden = true;
+    $('dock').hidden = true;
     $('login').hidden = false;
     $('pin').value = '';
     $('pin').focus();
@@ -754,6 +758,7 @@ JS = r"""(function () {
   function showApp() {
     $('login').hidden = true;
     $('app').hidden = false;
+    $('dock').hidden = false;
     refreshDevices();
     setInterval(function () { if (!document.hidden) { refreshDevices(); } }, 15000);   // neue oder ausgeschaltete Computer nachführen
     refresh();
@@ -1137,104 +1142,24 @@ JS = r"""(function () {
     }
     $('camCloseBtn').disabled = !s.cameras.some(function (c) { return c.fullscreen; });
     $('atemCard').hidden = !s.atem.enabled;
-    renderMixer(s.mixer);
-    if (s.atem.channels) {
-      var names = { presentation: 'Präsentation', camera: 'Kamera', default: 'Standard' };
-      Array.prototype.forEach.call(document.querySelectorAll('button[data-atem]'), function (b) {
-        var no = s.atem.channels[b.dataset.atem];
-        b.textContent = names[b.dataset.atem] + (no ? ' (Eingang ' + no + ')' : '');
-      });
+    renderAtem(s.atem);
+  }
+  function renderAtem(a) {
+    var box = $('atemBtns');
+    var sig = JSON.stringify([a.names, a.current]);
+    if (box.dataset.sig === sig) { return; }
+    box.dataset.sig = sig;
+    box.textContent = '';
+    for (var n = 1; n <= 4; n++) {
+      var b = el('button', a.current === n ? 'live' : '', '');
+      b.type = 'button';
+      b.dataset.ch = String(n);
+      b.appendChild(el('b', '', String(n)));
+      b.appendChild(el('span', '', (a.names && a.names[n - 1]) || ''));
+      b.title = 'Videomischer auf Eingang ' + n + ' schalten';
+      box.appendChild(b);
     }
   }
-
-  /* ---------------- Mischpult (X AIR) ---------------- */
-  var mixDrag = {};                       // Kanal -> Zeitpunkt, bis zu dem der Regler nicht überschrieben wird
-  var mixMute = {};
-  function faderDb(level) {
-    if (level <= 0) { return '−∞'; }
-    var db = level >= 0.5 ? level * 40 - 30 : level >= 0.25 ? level * 80 - 50 : level >= 0.0625 ? level * 160 - 70 : level * 480 - 90;
-    return (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1);
-  }
-  function renderMixer(mx) {
-    var card = $('mixerCard');
-    card.hidden = !mx;
-    if (card.hidden) { return; }
-    var chip = $('mixerState');
-    var off = !mx.enabled;
-    $('mixerOff').hidden = !off;
-    $('mixerList').hidden = off;
-    $('mixerMuteAll').hidden = off;
-    chip.textContent = off ? 'aus' : mx.connected ? 'verbunden' : 'nicht erreichbar';
-    if (off) { return; }
-    var list = $('mixerList');
-    var channels = mx.channels || [];
-    if (list.children.length !== channels.length) {
-      list.textContent = '';
-      channels.forEach(function (ch) {
-        var row = el('div', 'mixrow');
-        row.dataset.ch = String(ch.n);
-        var mute = el('button', 'pill', '');
-        mute.type = 'button';
-        mute.dataset.mute = String(ch.n);
-        mute.title = 'Kanal stummschalten / wieder einschalten';
-        var fader = el('input', '');
-        fader.type = 'range'; fader.min = '0'; fader.max = '1'; fader.step = '0.005'; fader.value = '0';
-        fader.dataset.fader = String(ch.n);
-        fader.title = 'Lauter / leiser';
-        fader.setAttribute('aria-label', 'Lautstärke Kanal ' + ch.n);
-        var db = el('span', 'mixdb', '');
-        var nm = el('span', 'mixname', '');
-        row.appendChild(mute); row.appendChild(fader); row.appendChild(db); row.appendChild(nm);
-        list.appendChild(row);
-      });
-    }
-    channels.forEach(function (ch, i) {
-      var row = list.children[i];
-      var mute = row.children[0], fader = row.children[1], db = row.children[2];
-      mixMute[ch.n] = !!ch.mute;
-      mute.textContent = String(ch.n);
-      mute.title = (ch.name ? ch.name + ' – ' : '') + 'Kanal stummschalten / wieder einschalten';
-      row.children[3].textContent = ch.name || '';
-      mute.classList.toggle('muted', !!ch.mute);
-      if (ch.level !== null && ch.level !== undefined && !(mixDrag[ch.n] > Date.now())) {
-        fader.value = String(ch.level);
-        fader.style.setProperty('--p', (ch.level * 100) + '%');
-        db.textContent = faderDb(ch.level);
-      }
-    });
-  }
-  function bindMixer() {
-    var list = $('mixerList');
-    list.addEventListener('input', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 2500;
-      f.style.setProperty('--p', (Number(f.value) * 100) + '%');
-      f.parentNode.children[2].textContent = faderDb(Number(f.value));
-    });
-    list.addEventListener('change', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 1500;
-      actQuiet('mixer_level', { channel: Number(f.dataset.fader), level: Number(f.value) });
-    });
-    list.addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-mute]');
-      if (!b) { return; }
-      var n = Number(b.dataset.mute);
-      var next = !mixMute[n];
-      mixMute[n] = next;
-      b.classList.toggle('muted', next);
-      actQuiet('mixer_mute', { channel: n, mute: next });
-    });
-  }
-  bindMixer();
-  $('mixerMuteAll').addEventListener('click', function () {
-    Array.prototype.forEach.call(document.querySelectorAll('#mixerList button[data-mute]'), function (b) {
-      mixMute[Number(b.dataset.mute)] = true; b.classList.add('muted');
-    });
-    actQuiet('mixer_mute_all', {});
-  });
 
   var pauseOpen = false;
   var maxLines = 11, maxTotal = 51, maxChars = 50, pauseFit = null;
@@ -1474,6 +1399,14 @@ JS = r"""(function () {
         add.setAttribute('aria-label', 'Nr. ' + song.nummer + ' vormerken');
         add.dataset.plan = String(song.nummer);
         item.appendChild(add);
+        if (data.offline && song.k) {                      /* Programm aus: Notenbilder kommen aus dem Datenbank-Abgleich */
+          var pic = el('button', 'add', 'Bild');
+          pic.type = 'button';
+          pic.title = 'Bilder dieses Liedes ansehen';
+          pic.dataset.imgk = song.k;
+          pic.dataset.imgtitle = song.nummer + ' ' + (song.titel || '');
+          item.appendChild(pic);
+        }
         list.appendChild(item);
       });
       if (data.more) { list.appendChild(el('li', 'muted', 'Weitere Treffer – bitte genauer suchen')); }
@@ -1486,7 +1419,6 @@ JS = r"""(function () {
   on('loginBtn', 'click', login);
   on('pin', 'keydown', function (e) { if (e.key === 'Enter') { login(); } });
   on('logoutBtn', 'click', showLogin);
-  on('escBtn', 'click', function () { actQuiet('escape'); });
 
   function showTab() { layoutLines(); }          // es gibt nur noch eine Seite; die Bereiche klappen auf und zu
   on('songTitle', 'click', function () {
@@ -1502,6 +1434,8 @@ JS = r"""(function () {
   on('results', 'click', function (e) {
     var plus = e.target.closest('button[data-plan]');
     if (plus) { planAdd(plus.dataset.plan, true); return; }
+    var pic = e.target.closest('button[data-imgk]');
+    if (pic) { openSongImages(pic.dataset.imgk, pic.dataset.imgtitle); return; }
     var btn = e.target.closest('button[data-rowid]');
     if (!btn) { return; }
     if (document.body.classList.contains('offline')) { planAdd(btn.dataset.nummer); return; }
@@ -1511,10 +1445,16 @@ JS = r"""(function () {
     }).catch(function () {});
   });
   on('gongBtn', 'click', function () { actQuiet('gong'); });
+  on('dockClose', 'click', function () { actQuiet('beamer_close'); });
+  on('settingsBtn', 'click', function () {
+    var card = $('settingsCard');
+    card.hidden = !card.hidden;
+    $('settingsBtn').setAttribute('aria-expanded', String(!card.hidden));
+    if (!card.hidden) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
   on('showBtn', 'click', function () { actQuiet('show_song'); });
   on('closeBeamerBtn', 'click', function () { actQuiet('beamer_close'); });
   on('a1', 'click', function () { actQuiet('audio_play', { slot: 0 }); });
-  on('a2', 'click', function () { actQuiet('audio_play', { slot: 1 }); });
   on('playBtn', 'click', function () { actQuiet('audio_toggle'); });
   on('stopBtn', 'click', function () { actQuiet('audio_stop'); });
   on('seek', 'pointerdown', function () { seeking = true; });
@@ -1664,7 +1604,33 @@ JS = r"""(function () {
     $('viewer').querySelector('img').src = src;
     $('viewer').hidden = false;
   }
-  function closeViewer() { $('viewer').hidden = true; $('viewer').querySelector('img').removeAttribute('src'); }
+  function closeViewer() {
+    $('viewer').hidden = true;
+    $('viewer').classList.remove('stack');
+    $('viewer').querySelector('img').removeAttribute('src');
+    $('viewerStack').querySelectorAll('img').forEach(function (i) { URL.revokeObjectURL(i.src); });
+    $('viewerStack').textContent = '';
+  }
+  /* Alle Bilder eines Liedes untereinander (aus dem Datenbank-Abgleich, geht auch bei ausgeschaltetem Programm) */
+  function openSongImages(key, title) {
+    var stack = $('viewerStack');
+    var loads = [0, 1, 2, 3].map(function (n) {
+      return request('GET', '/api/songimg/' + n + '?k=' + encodeURIComponent(key)).then(function (blob) { return blob; }, function () { return null; });
+    });
+    Promise.all(loads).then(function (blobs) {
+      blobs = blobs.filter(function (b) { return b; });
+      if (!blobs.length) { toast('Zu „' + title.trim() + '“ liegen keine Bilder im Abgleich.', true); return; }
+      stack.textContent = '';
+      blobs.forEach(function (b, i) {
+        var img = el('img');
+        img.alt = 'Bild ' + (i + 1) + ' von ' + title;
+        img.src = URL.createObjectURL(b);
+        stack.appendChild(img);
+      });
+      $('viewer').classList.add('stack');
+      $('viewer').hidden = false;
+    });
+  }
   on('viewer', 'click', closeViewer);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) { closeViewer(); } });
   on('songThumbs', 'click', function (e) {
@@ -1723,8 +1689,9 @@ JS = r"""(function () {
   });
   on('camCloseBtn', 'click', function () { actQuiet('camera_close'); });
   on('atemCard', 'click', function (e) {
-    var btn = e.target.closest('button[data-atem]');
-    if (btn) { act('atem', { kind: btn.dataset.atem }).then(function () { toast('ATEM umgeschaltet'); }).catch(function () {}); }
+    var btn = e.target.closest('button[data-ch]');
+    if (!btn) { return; }
+    act('atem_channel', { channel: Number(btn.dataset.ch) }).then(function () { toast('Umgeschaltet auf ' + btn.dataset.ch); }).catch(function () {});
   });
 
   function sendPauseSettings() {

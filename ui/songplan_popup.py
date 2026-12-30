@@ -108,6 +108,14 @@ class SongPlanPopup(QFrame):
         self.clear_btn.setToolTip("Alle vorgemerkten Lieder entfernen")
         self.clear_btn.clicked.connect(self._clear)
         layout.addWidget(self.clear_btn)
+        self._undo_songs = None                       # Liste vor dem letzten Entfernen (nur solange das Fenster offen ist)
+        self.undo_btn = QPushButton("↶ Rückgängig")
+        self.undo_btn.setStyleSheet(t.pill_button_style())
+        self.undo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.undo_btn.setToolTip("Das Entfernen zurücknehmen")
+        self.undo_btn.clicked.connect(self._undo)
+        self.undo_btn.hide()
+        layout.addWidget(self.undo_btn)
         self.refresh()
 
     # ------------------------------------------------------------------
@@ -151,12 +159,28 @@ class SongPlanPopup(QFrame):
     def _remove_row(self, row: int) -> None:
         songs = songplan.get()
         if 0 <= row < len(songs):
+            self._undo_songs = list(songs)
             del songs[row]
             self._save(songs)
+            self.undo_btn.show()
 
     def _clear(self) -> None:
+        self._undo_songs = songplan.get()
         self._save([])
-        self.close()
+        self.undo_btn.show()                        # Fenster bleibt offen, damit man es zurücknehmen kann
+        self.adjustSize()
+
+    def _undo(self) -> None:
+        if self._undo_songs is not None:
+            songs, self._undo_songs = self._undo_songs, None
+            self.undo_btn.hide()
+            self._save(songs)
+            self.adjustSize()
+
+    def hideEvent(self, event):
+        self._undo_songs = None
+        self.undo_btn.hide()
+        super().hideEvent(event)
 
     def _context_menu(self, pos) -> None:
         row = self.list.row(self.list.itemAt(pos)) if self.list.itemAt(pos) else -1

@@ -21,6 +21,7 @@ APP_NAME = version_ns["APP_NAME"]
 
 datas = [
     (str(ROOT / "ui" / "assets"), "ui/assets"),
+    (str(ROOT / "server" / "remote.php"), "server"),     # für „Website aktualisieren“ (FTP-Upload in den Einstellungen)
 ]
 hiddenimports = []
 binaries = []

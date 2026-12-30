@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from database import DatabaseManager
 from paths import resolve_db_path
-from services import atem, media_kinds, songlog, songplan, xair
+from services import atem, media_kinds, selfcheck, site_access, songlog, songplan
 from services.gong import Gong
 from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
@@ -126,6 +126,8 @@ class MainWindow(QMainWindow):
 
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
+        QTimer.singleShot(1500, self._offer_setup_wizard)    # Erststart: Website einrichten
+        QTimer.singleShot(20000, self._startup_check)     # Selbstprüfung, wenn Kameras und Verbindung Zeit hatten
 
     # ------------------------------------------------------------------
     # Aufbau
@@ -171,6 +173,13 @@ class MainWindow(QMainWindow):
             f"QFrame#MainFrame {{ background: {t.SURFACE_LOW}; border: 1px solid {t.BORDER}; "
             f"border-radius: {t.RADIUS}px; }}")
         self.main_frame.lower()
+        # Titel und Audio sitzen auf einer gemeinsamen Karte (nur sichtbar, solange ein Lied gewählt ist)
+        self.song_card = QFrame(self.card)
+        self.song_card.setObjectName("SongCard")
+        self.song_card.setStyleSheet(
+            f"QFrame#SongCard {{ background: {t.SURFACE}; border: 1px solid {t.BORDER}; border-radius: {t.RADIUS}px; }}")
+        self.song_card.hide()
+        self.title_label.installEventFilter(self)
         self.recording_panel = RecordingPanel(self.recorder)
         self.pausentimer_panel = PausentimerPanel(width=self.CONTENT_W)
         self._apply_announcement_box()
@@ -183,6 +192,7 @@ class MainWindow(QMainWindow):
                       self.audio_section, self.results_list, self.recording_panel,
                       self.pausentimer_panel):
             child.setParent(self.card)
+        self.song_card.stackUnder(self.title_label)       # über dem Rahmen, unter Titel und Audio
         self.results_list.hide()
         self.title_label.hide()
         self._build_empty_hint()
@@ -191,6 +201,10 @@ class MainWindow(QMainWindow):
         self._esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         self._esc_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._esc_shortcut.activated.connect(self._on_escape_shortcut)
+        # Strg+S (Mac: Cmd+S) springt in die Suche – die Suche wird sonst nie von selbst angewählt
+        self._search_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
+        self._search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._search_shortcut.activated.connect(lambda: self.focus_search(force=True))
 
     def _connect_services(self):
         # Wiedergabe
@@ -233,6 +247,39 @@ class MainWindow(QMainWindow):
         self.pausentimer.running_changed.connect(
             lambda running: self.close_beamer_windows(keep="pause") if running else None)   # Pausenfolie ersetzt Lied/Bilder/Kamera
         # keep="pause": der Mischer bleibt auf „Präsentation“ (sonst schaltete das Schließen ihn gleich wieder zurück)
+
+    def _offer_setup_wizard(self):
+        from services.settings import TEST_DIR_ENV
+        from ui import setup_wizard
+        if not os.environ.get(TEST_DIR_ENV) and setup_wizard.should_offer():      # in Tests nie ein Fenster öffnen
+            self.open_setup_wizard()
+
+    def open_setup_wizard(self):
+        from ui.setup_wizard import SetupWizard
+        if SetupWizard(self).exec():
+            self.remote.configure()                           # Fernsteuerung startet gleich mit den neuen Angaben
+            self.sync.configure()
+
+    def _startup_check(self):
+        """Prüft einmal nach dem Start, ob Datenbank, Kameras, Videomischer und Website zu den Einstellungen passen."""
+        from services.settings import TEST_DIR_ENV, app_settings
+        if os.environ.get(TEST_DIR_ENV):
+            return                                              # in Tests nie ein Fenster öffnen
+        from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME
+        settings = app_settings()
+        slots = self.camera_panel.slots
+        found = selfcheck.problems(
+            db_available=self.db.available,
+            camera_states=[getattr(slot, "state", "") for slot in slots],
+            camera_names=[str(settings.value(key, "", type=str)) for key in (KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME)],
+            atem_enabled=bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
+            atem_ip=str(settings.value(KEY_ATEM_IP, "", type=str)),
+            atem_module=atem.available(),
+            site_enabled=self.remote.site_enabled(), site_status=self.remote.site_status,
+            site_url=self.remote.site_url(), site_token=bool(site_access.token()))
+        self.startup_problems = found
+        if found:
+            QMessageBox.information(self, "Beim Start aufgefallen", "\n\n".join("• " + line for line in found))
 
     def _show_error(self, title: str, message: str):
         QMessageBox.warning(self, title, message)
@@ -375,6 +422,8 @@ class MainWindow(QMainWindow):
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
         self.title_label.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.TITLE_H)
         self.audio_section.setGeometry(self.PAD_X, self.Y_AUDIO, content_width, self.PANEL_H)
+        self.song_card.setGeometry(self.PAD_X - 6, self.Y_TITLE - 5, content_width + 12,
+                                   self.Y_AUDIO + self.PANEL_H - self.Y_TITLE + 10)
 
         list_h = self.Y_REC + self.PANEL_H - self.Y_TITLE
         self.results_list.setGeometry(self.PAD_X, self.Y_TITLE, content_width, list_h)
@@ -425,7 +474,6 @@ class MainWindow(QMainWindow):
         self.remote.shutdown()
         self.uploader.shutdown()
         self.db.close()
-        xair.shutdown()
         atem.wait_idle()
         event.accept()
 
@@ -473,11 +521,25 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Tastatur & Suche
     # ------------------------------------------------------------------
-    def focus_search(self):
+    def focus_search(self, force: bool = False):
+        """Fenster nach vorn; die Suche wird nur angewählt, wenn nicht gerade etwas anderes bedient wird (Ablage,
+        Prediger-Feld, Ansagen). ``force`` (Strg/Cmd+S): immer in die Suche springen und den Text markieren."""
         self.activateWindow()
-        self.search_input.setFocus()
+        if force:
+            self.search_input.setFocus()
+            self.search_input.selectAll()
+        else:
+            self._focus_search_if_idle()
+
+    def _focus_search_if_idle(self) -> None:
+        focused = QApplication.focusWidget()
+        if (focused is None or focused is self or focused is self.search_input
+                or focused is self.results_list or self.results_list.isAncestorOf(focused)):
+            self.search_input.setFocus()
 
     def eventFilter(self, obj, event):
+        if obj is self.title_label and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+            self.song_card.setVisible(event.type() == QEvent.Type.Show)
         if obj in getattr(self, "_hint_watched", ()) and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
             QTimer.singleShot(0, self._update_empty_hint)
         if obj is self.search_input and event.type() == QEvent.Type.MouseButtonDblClick:
@@ -550,7 +612,7 @@ class MainWindow(QMainWindow):
         self._hide_search_list()
         self._last_searched_query = ""
         self.prefill_planned_song()
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
     def refresh_plan_button(self) -> None:
         """Anzahl der vorgemerkten Lieder am Symbol in der Suchzeile aktualisieren."""
@@ -679,7 +741,7 @@ class MainWindow(QMainWindow):
         self.search_input.blockSignals(True)
         self.search_input.clear()
         self.search_input.blockSignals(False)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
         if not self.db.available:
             QMessageBox.warning(self, "Datenbank fehlt",
@@ -759,7 +821,7 @@ class MainWindow(QMainWindow):
             # Audio-Auswahl wieder anzeigen (z. B. nach Esc) – eine laufende Wiedergabe bleibt unberührt
             if self.current_song_full and self.audio_stack.currentIndex() in (self.AUDIO_EMPTY, self.AUDIO_NOTFOUND):
                 self._refresh_audio_section()
-            self.search_input.setFocus()
+            self._focus_search_if_idle()
 
     def _remember_query(self, nummer):
         """Zeigt die Liednummer im Suchfeld an, ohne eine neue Suche auszulösen."""
@@ -787,7 +849,7 @@ class MainWindow(QMainWindow):
         self.audio_section.setVisible(True)
         self.recording_panel.setVisible(True)
         self._remember_query(song.nummer)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
     # ------------------------------------------------------------------
     # Bilder-Ablage (Drag & Drop) und Beamer-Galerie
@@ -813,7 +875,7 @@ class MainWindow(QMainWindow):
         paths = self.images_panel.paths()
         if 0 <= row < len(paths) and media_kinds.kind_of(paths[row]) == "audio":
             if self.gallery_window is not None and self.gallery_window.isVisible():
-                self.gallery_window.goto(row)         # Folge läuft schon: Bild bleibt, Musik startet
+                self.gallery_window.play_audio_at(row)   # Folge läuft schon: Bild bleibt, Lied startet (auch erneut)
             else:
                 self.audio_deck.start(paths[row])
             return
@@ -925,10 +987,9 @@ class MainWindow(QMainWindow):
             return
 
         has1 = self._audio_blob(0) is not None
-        has2 = self._audio_blob(1) is not None
-        self.pill_audio1.setVisible(has1)
-        self.pill_audio2.setVisible(has2)
-        self.no_audio_label.setVisible(not (has1 or has2))
+        self.pill_audio1.setVisible(has1)                    # es wird nur noch Audio 1 verwendet
+        self.pill_audio2.setVisible(False)
+        self.no_audio_label.setVisible(not has1)
         self.pill_audio1.setChecked(False)
         self.pill_audio2.setChecked(False)
         self._set_audio_state(self.AUDIO_SELECT)

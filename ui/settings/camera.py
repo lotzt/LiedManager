@@ -37,7 +37,15 @@ class CameraTab:
             info="Die gewählte Kamera läuft ständig im Vollbild auf diesem Bildschirm, unabhängig vom Beamer: "
                  "Esc schließt sie nicht. Ist es der Beamer-Bildschirm, erscheinen Lieder, Bilder und die "
                  "Pausenfolie davor. Ist der Bildschirm nicht angeschlossen, wird nichts ausgegeben.")
-        return cameras, permanent
+        self.camera_auto_input = self._line_edit("z. B. So 9:30–12:00; Mi 18:30–20:30")
+        self.camera_auto_input.setToolTip("Mehrere Zeiten mit „;“ trennen · leer = Kameras laufen immer")
+        schedule = self._card(
+            self._field("Kameras einschalten zu diesen Zeiten", self.camera_auto_input),
+            title="Zeitplan",
+            info="Die Kameras schalten sich zu Beginn des Zeitfensters von selbst ein und bleiben dann an. "
+                 "Leer lassen: Die Kameras laufen immer, solange das Programm offen ist. Starten sie schon vor dem Zeitfenster, "
+                 "läuft alles wie sonst.")
+        return cameras, permanent, schedule
 
     def populate_video_devices(self):
         self.cam1_combo.addItem("Keine Kamera", userData=None)

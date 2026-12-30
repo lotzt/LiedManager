@@ -360,6 +360,15 @@ class GalleryWindow(ImagePresentationWindow):
             return
         self.goto(self._index + delta)
 
+    def play_audio_at(self, index: int) -> bool:
+        """Startet das Lied an dieser Stelle der Folge (auch erneut) – das Bild auf dem Beamer bleibt unverändert."""
+        if not 0 <= index < len(self._paths) or self._kinds[index] != "audio":
+            return False
+        self._index = index                                     # „Weiter“ macht danach hinter diesem Lied weiter
+        self._start_audio(self._paths[index])
+        self._update_controls()
+        return True
+
     def goto(self, index: int) -> None:
         index = max(0, min(index, len(self._paths) - 1))
         if index != self._index:

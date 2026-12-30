@@ -55,15 +55,32 @@ def process_line(line: str, today: date):
     return "".join(out), False
 
 
-def process(lines, today: date = None):
-    """Wendet die Regeln auf alle Zeilen an. Gibt ``(zeilen, geändert)`` zurück."""
+def process(lines, today: date = None, marks: dict = None):
+    """Wendet die Regeln auf alle Zeilen an. Gibt ``(zeilen, geändert)`` zurück.
+
+    ``marks`` merkt sich, an welchem Tag eine Zeile zu „HEUTE“ wurde (Zeilentext -> ``JJJJ-MM-TT``; wird verändert).
+    Ohne das Datum in der Zeile wüsste das Programm am nächsten Tag nicht mehr, dass sie vorbei ist: Eine Zeile mit
+    „HEUTE“, die von einem früheren Tag stammt, wird gelöscht."""
     today = today or date.today()
+    marks = marks if marks is not None else {}
     result, changed = [], False
     for line in lines:
+        if TODAY_WORD in line and line in marks:
+            try:
+                since = date.fromisoformat(marks[line])
+            except ValueError:
+                since = today
+            if since < today:                                   # „HEUTE“ von gestern oder früher: vorbei
+                changed = True
+                continue
         new, delete = process_line(line, today)
         if delete:
             changed = True
             continue
+        if new != line and TODAY_WORD in new:
+            marks[new] = today.isoformat()
         changed = changed or new != line
         result.append(new)
+    for key in [k for k in marks if k not in result]:           # Zeile gibt es nicht mehr: Merker aufräumen
+        del marks[key]
     return result, changed
