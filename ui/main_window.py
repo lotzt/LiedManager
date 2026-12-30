@@ -23,7 +23,7 @@ from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
 from services.screens import beamer_screen_index
 from services.settings import app_settings
-from services.settings_keys import KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME, KEY_MAIN_WINDOW_X, KEY_MAIN_WINDOW_Y
+from services.settings_keys import KEY_MAIN_WINDOW_X, KEY_MAIN_WINDOW_Y
 from ui import theme as t
 from ui import widgets as w
 from ui.camera_panel import CameraPanel
@@ -50,14 +50,12 @@ BTN, GAP = t.BTN, t.GAP
 
 
 
-DEFAULT_AUDIO_NAMES = ("Audio 1", "Audio 2")
+DEFAULT_AUDIO_NAMES = ("Audio", "Audio 2")     # es wird nur Audio 1 verwendet; frei benennen kann man es nicht mehr
 
 def audio_names() -> tuple:
-    """Anzeigenamen der zwei Audiospuren eines Lieds (leer = „Audio 1“ / „Audio 2“)."""
-    settings = app_settings()
-    first = str(settings.value(KEY_AUDIO_1_NAME, "", type=str)).strip() or DEFAULT_AUDIO_NAMES[0]
-    second = str(settings.value(KEY_AUDIO_2_NAME, "", type=str)).strip() or DEFAULT_AUDIO_NAMES[1]
-    return first, second
+    """Anzeigenamen der Audiospuren (fest: „Audio“; Spur 2 wird nicht mehr verwendet)."""
+    return DEFAULT_AUDIO_NAMES
+
 
 class MainWindow(QMainWindow):
     """PyQt6-Hauptfenster des LiedManager 2.0."""
@@ -763,9 +761,7 @@ class MainWindow(QMainWindow):
     def _on_search_return_pressed(self):
         text = self.search_input.text().strip()
         if not text:
-            if self.current_song_full:
-                self.open_presentation()
-            return
+            return              # leere Suchzeile + Enter: nichts zeigen (sonst erscheint ein schwarzes Beamer-Bild ohne Lied)
 
         if self.results_list.isVisible() and self.results_list.count() > 0:
             return        # Trefferliste: gewählt wird nur per Doppelklick auf einen Treffer
@@ -973,8 +969,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Audio-Bereich
     # ------------------------------------------------------------------
+    AUDIO_COLUMN = 6          # Datensatz-Spalte des Lieder-Audios: audio2 (audio1 wird nicht mehr verwendet)
+
     def _audio_blob(self, slot_index):
-        idx = 5 + slot_index
+        idx = self.AUDIO_COLUMN          # es gibt nur noch ein Audio; die Nummer des Platzes spielt keine Rolle mehr
         if not self.current_song_full or idx >= len(self.current_song_full):
             return None
         data = self.current_song_full[idx]

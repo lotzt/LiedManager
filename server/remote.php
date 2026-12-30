@@ -100,6 +100,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
                title="Suche nach Liednummer (z. B. 12 oder p012), Titel oder Textstelle">
         <button id="planBtn" class="plan-btn" type="button" title="Vorgemerkte Lieder anzeigen" aria-label="Vorgemerkte Lieder" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span id="planCount" class="count" hidden></span></button>
       </div>
+      <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
       <button id="settingsBtn" class="round" title="Einstellungen" aria-label="Einstellungen" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
     <div id="planDrop" class="plandrop" hidden>
@@ -249,7 +250,6 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
 </div>
 
 <nav id="dock" class="dock" hidden aria-label="Schnellzugriff">
-  <button id="gongBtn" class="dockbtn" type="button" title="Gong abspielen"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span>Gong</button>
   <button id="dockClose" class="dockbtn" type="button" title="Schließt alles, was auf dem Beamer zu sehen ist (Lied, Bilder, Kamera)"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>Beamer leer</button>
 </nav>
 
@@ -408,7 +408,7 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #dock, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
+body.offline #dock, body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
 body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
@@ -587,7 +587,7 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .seg button.on { border-color: var(--accent); color: var(--accent-light); background: var(--accent-tint); }
 #app { padding-bottom: 104px; }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(26,24,23,.0), var(--bg) 28%); }
+  background: var(--bg); border-top: 1px solid var(--accent-border); }
 .dock[hidden] { display: none; }
 .dockbtn { flex: 1 1 0; min-height: 54px; border-radius: 27px; border: 1px solid var(--accent-border); background: var(--panel); color: var(--pill-text);
   font-size: var(--fs); display: flex; align-items: center; justify-content: center; gap: 8px; }

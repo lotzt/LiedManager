@@ -1084,7 +1084,7 @@ def main() -> int:
     # Suche: Strg/Cmd+S ist belegt; es wird nur noch Audio 1 verwendet
     assert window._search_shortcut.key().toString() == "Ctrl+S", "Kürzel für die Suche fehlt"
     window._refresh_audio_section()
-    assert not window.pill_audio2.isVisible(), "es wird nur noch Audio 1 verwendet"
+    assert not window.pill_audio2.isVisible(), "es wird nur noch ein Audio verwendet"
 
     # Kamera-Zeitplan: außerhalb der eingestellten Zeiten laufen die Kameras nicht, leer = immer
     import datetime as _dtm
