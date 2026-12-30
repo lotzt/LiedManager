@@ -44,17 +44,10 @@ class AudioTab:
         path_layout.addWidget(path_caption)
         path_layout.addLayout(path_row)
 
-        self.audio1_name_input = self._line_edit("Audio 1")
-        self.audio2_name_input = self._line_edit("Audio 2")
-        self.audio1_name_input.setToolTip("Name der ersten Audiospur eines Lieds, z. B. „Piano“")
-        self.audio2_name_input.setToolTip("Name der zweiten Audiospur eines Lieds, z. B. „Gesang“")
         return {
             "devices": self._card(self._two_fields(self._field("Ausgabe (Lieder-Audio, Gong)", self.audio_device_combo),
                                                    self._field("Eingabe (Mikrofon)", self.mic_device_combo), equal=True),
-                                  self._two_fields(self._field("Name Audio 1", self.audio1_name_input),
-                                                   self._field("Name Audio 2", self.audio2_name_input), equal=True),
-                                  title="Audio", info="„Systemstandard“ = normales Gerät des Computers. Die Namen stehen "
-                                                      "auf den Audio-Knöpfen im Programm und in der Remote-Steuerung."),
+                                  title="Audio", info="„Systemstandard“ = normales Gerät des Computers."),
             "path": path_box,               # kommt in die Karte „Aufnahmen“ (zusammen mit dem Hochladen)
         }
 

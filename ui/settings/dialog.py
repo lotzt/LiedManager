@@ -12,7 +12,6 @@ from services import atem, autostart, devices, screens, site_access, songlog
 from services.remote_relay import device_name
 from services.settings import app_settings
 from services.settings_keys import (
-    KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME,
     KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_NAMES, KEY_ATEM_PRES_CHANNEL,
     KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_CAMERA_AUTO, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
     KEY_PRESENTATION_SEASON, KEY_RECORDING_PATH,
@@ -226,8 +225,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         self._select_data(self.audio_device_combo, s.value(devices.KEY_OUTPUT, "", type=str))
         self._select_data(self.mic_device_combo, s.value(devices.KEY_INPUT, "", type=str))
-        self.audio1_name_input.setText(s.value(KEY_AUDIO_1_NAME, "", type=str))
-        self.audio2_name_input.setText(s.value(KEY_AUDIO_2_NAME, "", type=str))
         self.rec_path_input.setText(s.value(KEY_RECORDING_PATH, "", type=str))
         self.update_checkbox.setChecked(s.value(KEY_CHECK_ON_START, True, type=bool))
         self._select_data(self.update_channel_combo, s.value(KEY_CHANNEL, "stable", type=str))
@@ -305,8 +302,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(devices.KEY_OUTPUT, self.audio_device_combo.currentData() or "")
         s.setValue(devices.KEY_INPUT, self.mic_device_combo.currentData() or "")
-        s.setValue(KEY_AUDIO_1_NAME, self.audio1_name_input.text().strip())
-        s.setValue(KEY_AUDIO_2_NAME, self.audio2_name_input.text().strip())
         s.setValue(KEY_RECORDING_PATH, self.rec_path_input.text().strip())
         s.setValue(KEY_DATABASE_PATH, self.db_path_input.text().strip())
         s.setValue(KEY_SYNC_URL, self.sync_url_input.text().strip())
