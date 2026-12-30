@@ -969,8 +969,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Audio-Bereich
     # ------------------------------------------------------------------
+    AUDIO_COLUMN = 6          # Datensatz-Spalte des Lieder-Audios: audio2 (audio1 wird nicht mehr verwendet)
+
     def _audio_blob(self, slot_index):
-        idx = 5 + slot_index
+        idx = self.AUDIO_COLUMN          # es gibt nur noch ein Audio; die Nummer des Platzes spielt keine Rolle mehr
         if not self.current_song_full or idx >= len(self.current_song_full):
             return None
         data = self.current_song_full[idx]
