@@ -224,7 +224,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
         <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,.pptx,.ppt,.odp,audio/*,video/*" multiple hidden>
+          <input id="upload" type="file" accept=".aac,.avi,.bmp,.flac,.gif,.heic,.heif,.jpeg,.jpg,.key,.m4a,.m4v,.mkv,.mov,.mp3,.mp4,.odp,.ogg,.opus,.pdf,.png,.potx,.pps,.ppsm,.ppsx,.ppt,.pptm,.pptx,.tif,.tiff,.wav,.webm,.webp" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">

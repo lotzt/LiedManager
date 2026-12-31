@@ -1,9 +1,8 @@
 """Gemeinsame Bausteine der Website-Steuerung (``services/remote_relay.py`` und ``ui/web_remote_ui.py``)."""
 
-UPLOAD_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".pdf",                 # Bilder
-                     ".pptx", ".ppt", ".odp",                                           # PowerPoint
-                     ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac",          # Musik
-                     ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")                   # Videos
+from services import file_types
+
+UPLOAD_EXTENSIONS = file_types.upload_extensions()      # Bilder (auch HEIC), PDF, PowerPoint/Keynote, Musik, Videos
 # beim Hochladen vom Handy erlaubt; der Name kann „@JJJJ-MM-TT@“ vorangestellt haben: dann ist es für diesen Termin vorgemerkt
 
 

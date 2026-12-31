@@ -35,7 +35,7 @@ from version import __version__
 
 
 class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, CameraTab, MixerTab, RemoteTab):
-    """Einstellungsdialog: Allgemein, Pausentimer, Lieder, Audio, Kamera, Mischpult, Remote."""
+    """Einstellungsdialog: Allgemein, Pausentimer, Lieder & Audio, Bild, Remote."""
 
     atem_test_done = pyqtSignal(bool, str)
     site_upload_done = pyqtSignal(bool, str)
@@ -95,12 +95,14 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         entries = (
             ("Allgemein", self._page(program, display["beamer"], intro="Start, Updates und wie Lieder auf dem Beamer aussehen.")),
             ("Pausentimer", self._page(self._subtabs(*pause), intro="Pausenfolie, Uhrzeiten und Ansagen für den Beamer.")),
-            ("Lieder", self._page(self._subtabs(("Datenbank", data["db"], data["sync"]),
-                                                ("Gespielte Lieder", songlog["songlog"], songlog["ccli"])),
-                                  intro="Liederdatenbank, Abgleich mit der Website und die Liste der gespielten Lieder (CCLI).")),
-            ("Audio", self._page(audio["devices"], recordings, intro="Ausgabe, Aufnahme und Hochladen der Aufnahmen.")),
-            ("Kamera", self._page(*cameras, intro="Kamera 1 ist die Beamer-Vorschau, Kamera 2 das Bild vom Pult-Laptop.")),
-            ("Videomischer", self._page(mixer["atem"], intro="Der Videomischer wird am Pult geschaltet; hier nur Verbindung und Namen der Eingänge für die Website.")),
+            ("Lieder & Audio", self._page(self._subtabs(("Datenbank", data["db"], data["sync"]),
+                                                        ("Gespielte Lieder", songlog["songlog"], songlog["ccli"]),
+                                                        ("Audio", audio["devices"], recordings)),
+                                          intro="Liederdatenbank und Abgleich, die Liste der gespielten Lieder (CCLI) "
+                                                "sowie Audio-Ausgabe und Aufnahmen.")),
+            ("Bild", self._page(self._subtabs(("Kameras", *cameras), ("Videomischer", mixer["atem"])),
+                                intro="Kamera 1 ist die Beamer-Vorschau, Kamera 2 das Bild vom Pult-Laptop. Der Videomischer "
+                                      "wird am Pult geschaltet; hier nur Verbindung und Namen der Eingänge für die Website.")),
             ("Remote", self._page(remote["remote"], remote["update"], intro="Bedienung per Handy über die eigene Website und deren Aktualisierung.")),
         )
         for index, (label, page) in enumerate(entries):

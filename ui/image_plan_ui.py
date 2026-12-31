@@ -8,12 +8,12 @@ from datetime import date, timedelta
 
 from PyQt6.QtCore import QDate, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
-    QDateEdit, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
+    QCalendarWidget, QComboBox, QDateEdit, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout,
 )
 
 from paths import user_data_dir
-from services import image_plans
+from services import file_types, image_plans
 from ui.images_panel import image_paths_from_mime, is_sequence_file
 from ui import theme as t
 
@@ -169,14 +169,90 @@ class ImagePlanController(QObject):
         if changed:
             self._save()
 
+    def load_now(self, day_key: str) -> int:
+        """Dateien eines (noch nicht fälligen) Termins sofort in die Ablage legen. Der Termin gilt danach als geladen,
+        am Tag selbst kommt nichts doppelt. Gibt die Zahl der geladenen Dateien zurück."""
+        entry = image_plans.find(self.plans, day_key)
+        if entry is None or entry.get("loaded"):
+            return 0
+        existing = [p for p in entry["paths"] if os.path.isfile(p)]
+        if existing:
+            self.window.add_images(existing)
+            entry["loaded"] = True
+            self._save()
+        return len(existing)
+
     def open_dialog(self) -> None:
         ImagePlanDialog(self, self.window).exec()
 
 
+class DateDropdown(QComboBox):
+    """Datum als Auswahlliste: die nächsten Sonntage, dazu „Anderes Datum …“ (öffnet einen Kalender)."""
+    WEEKS = 12
+    CUSTOM = "Anderes Datum …"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        today = date.today()
+        first = today + timedelta(days=(6 - today.weekday()) % 7)        # nächster Sonntag (heute, wenn Sonntag)
+        for week in range(self.WEEKS):
+            self._add_day(first + timedelta(weeks=week))
+        self.addItem(self.CUSTOM, None)
+        self._last = 0
+        self.activated.connect(self._chosen)
+
+    @staticmethod
+    def _text(day: date) -> str:
+        return QDate(day.year, day.month, day.day).toString("dddd, dd.MM.yyyy")
+
+    def _add_day(self, day: date, at: int = None) -> None:
+        if at is None:
+            self.addItem(self._text(day), day.isoformat())
+        else:
+            self.insertItem(at, self._text(day), day.isoformat())
+
+    def day(self) -> date:
+        key = self.currentData()
+        return date.fromisoformat(key) if key else date.today()
+
+    def date(self) -> QDate:                      # wie QDateEdit.date(): so bleibt der übrige Code unverändert
+        d = self.day()
+        return QDate(d.year, d.month, d.day)
+
+    def select_day(self, day: date) -> None:
+        index = self.findData(day.isoformat())
+        if index < 0:
+            index = 0
+            self._add_day(day, 0)
+        self.setCurrentIndex(index)
+        self._last = index
+
+    def _chosen(self, index: int) -> None:
+        if self.itemData(index) is not None:
+            self._last = index
+            return
+        picker = QDialog(self)
+        picker.setWindowTitle("Datum wählen")
+        box = QVBoxLayout(picker)
+        calendar = QCalendarWidget()
+        calendar.setMinimumDate(QDate.currentDate())
+        calendar.setSelectedDate(self.date())
+        box.addWidget(calendar)
+        calendar.activated.connect(lambda *_: picker.accept())        # Doppelklick übernimmt das Datum
+        ok = QPushButton("Übernehmen")
+        ok.setDefault(True)
+        ok.clicked.connect(picker.accept)
+        box.addWidget(ok)
+        if picker.exec() == QDialog.DialogCode.Accepted:
+            d = calendar.selectedDate()
+            self.select_day(date(d.year(), d.month(), d.day()))
+        else:
+            self.setCurrentIndex(self._last)
+
+
 class ImagePlanDialog(QDialog):
     """Termine für Bilderfolgen: Datum wählen, Dateien hineinziehen – am Tag selbst kommen sie in die Ablage."""
-    FILTER = ("Bilder, PDF, PowerPoint, Musik, Videos (*.pdf *.pptx *.ppt *.odp *.png *.jpg *.jpeg *.gif *.bmp *.webp *.mp3 *.m4a *.aac "
-              "*.wav *.ogg *.opus *.flac *.mp4 *.mov *.m4v *.webm *.mkv *.avi);;Alle Dateien (*)")
+    FILTER = file_types.dialog_filter()
 
     def __init__(self, controller: ImagePlanController, parent=None):
         super().__init__(parent)
@@ -185,8 +261,9 @@ class ImagePlanDialog(QDialog):
         self.setWindowTitle("Bilderfolgen planen")
         self.setMinimumSize(520, 520)
         self.setStyleSheet(
-            t.input_style("QDateEdit", "0 12px") + f"""
-            QDateEdit::drop-down {{ border: 0; width: 26px; }}
+            t.input_style("QDateEdit", "0 12px") + t.input_style("QComboBox", "0 12px") + f"""
+            QDateEdit::drop-down, QComboBox::drop-down {{ border: 0; width: 26px; }}
+            QComboBox QAbstractItemView {{ background: {t.SURFACE}; color: {t.TEXT_PRIMARY}; selection-background-color: {t.ACCENT_DEEP}; outline: 0; }}
             QCalendarWidget QWidget {{ background: {t.SURFACE}; color: {t.TEXT_PRIMARY}; }}
             QCalendarWidget QAbstractItemView {{ selection-background-color: {t.ACCENT_DEEP};
                 selection-color: {t.TEXT_PRIMARY}; outline: 0; }}
@@ -208,13 +285,8 @@ class ImagePlanDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.date_edit = QDateEdit()
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setDisplayFormat("dddd, dd.MM.yyyy")
+        self.date_edit = DateDropdown()
         self.date_edit.setFixedHeight(t.BTN)
-        today = date.today()
-        sunday = today + timedelta(days=(6 - today.weekday()) % 7)      # nächster Sonntag (heute, wenn Sonntag)
-        self.date_edit.setDate(QDate(sunday.year, sunday.month, sunday.day))
         row.addWidget(self.date_edit, 1)
         add_btn = QPushButton("Dateien hinzufügen …")
         add_btn.setFixedHeight(t.BTN)
@@ -225,7 +297,7 @@ class ImagePlanDialog(QDialog):
         row.addWidget(add_btn)
         layout.addLayout(row)
 
-        self.drop_hint = QLabel("Bilder, PDFs, PowerPoint, Musik oder Videos hierher ziehen")
+        self.drop_hint = QLabel("Bilder, PDFs, PowerPoint, Keynote, Musik oder Videos hierher ziehen")
         self.drop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.drop_hint.setFixedHeight(64)
         self.drop_hint.setStyleSheet(
@@ -244,10 +316,12 @@ class ImagePlanDialog(QDialog):
         buttons.setSpacing(8)
         self.up_btn = self._pill("▲", "Datei eine Stelle nach oben", lambda: self._move_file(-1), 46)
         self.down_btn = self._pill("▼", "Datei eine Stelle nach unten", lambda: self._move_file(1), 46)
+        self.load_btn = self._pill("Jetzt laden", "Die Dateien dieses Termins sofort in die Ablage legen – "
+                                   "auch wenn der Tag noch nicht da ist", self._load_now, 110)
         self.remove_btn = self._pill("Entfernen", "Gewählte Datei oder den ganzen Termin entfernen", self._remove)
         close_btn = self._pill("Fertig", "", self.accept)
         close_btn.setDefault(True)
-        for button in (self.up_btn, self.down_btn, self.remove_btn):
+        for button in (self.up_btn, self.down_btn, self.load_btn, self.remove_btn):
             buttons.addWidget(button)
         buttons.addStretch(1)
         buttons.addWidget(close_btn)
@@ -314,6 +388,8 @@ class ImagePlanDialog(QDialog):
     def _sync_buttons(self) -> None:
         key, index = self._current()
         self.remove_btn.setEnabled(key is not None)
+        plan = image_plans.find(self.ctl.plans, key) if key else None
+        self.load_btn.setEnabled(plan is not None and not plan.get("loaded") and bool(plan["paths"]))
         self.up_btn.setEnabled(index is not None and index > 0)
         entry = image_plans.find(self.ctl.plans, key) if key else None
         self.down_btn.setEnabled(index is not None and entry is not None and index < len(entry["paths"]) - 1)
@@ -331,6 +407,17 @@ class ImagePlanDialog(QDialog):
             return
         self.ctl.add_files(day, paths)
         self._refresh(day.isoformat())
+
+    def _load_now(self) -> None:
+        key, _index = self._current()
+        if key is None:
+            return
+        loaded = self.ctl.load_now(key)
+        if loaded:
+            QMessageBox.information(self, "Bilderfolgen", f"{loaded} Datei(en) liegen jetzt in der Ablage.")
+        else:
+            QMessageBox.information(self, "Bilderfolgen", "Dieser Termin hat keine Dateien, die noch vorhanden sind.")
+        self._refresh(key)
 
     def _edit_date(self, item, _column=0) -> None:
         if item.parent() is not None:

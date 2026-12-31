@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from services import file_types
+
 PAGE_LONG_SIDE = 2000          # Pixel der längeren Seite – reicht für Beamer in Full HD und 4K-Vorschau
 
 
@@ -46,7 +48,7 @@ def render_pdf(pdf: str, folder: Path) -> list:
         document.close()
 
 
-OFFICE_SUFFIXES = (".pptx", ".ppt", ".pps", ".ppsx", ".odp")
+OFFICE_SUFFIXES = tuple("." + e for e in sorted(file_types.PRESENTATIONS))     # PowerPoint, OpenDocument, Keynote
 
 
 def is_presentation(path: str) -> bool:
