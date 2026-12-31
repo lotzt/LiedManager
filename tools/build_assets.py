@@ -144,7 +144,7 @@ def make_icons() -> None:
 
 
 def make_version_info() -> None:
-    parts = [int(p) for p in __version__.split(".")] + [0]
+    parts = [int(p) for p in __version__.split("-")[0].split(".")] + [0]   # „3.0.0-beta.1“ → 3.0.0
     tup = tuple(parts[:4])
     text = f"""VSVersionInfo(
   ffi=FixedFileInfo(filevers={tup}, prodvers={tup}, mask=0x3f, flags=0x0, OS=0x40004,
