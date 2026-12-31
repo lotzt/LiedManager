@@ -1012,7 +1012,7 @@ def main() -> int:
 
     dialog = SettingsDialog(window)
     dialog.show()
-    for index, name in enumerate(("allgemein", "pausentimer", "lieder", "audio", "kamera", "mischpult", "remote")):
+    for index, name in enumerate(("allgemein", "pausentimer", "lieder_audio", "bild", "remote")):
         dialog.tab_group.button(index).click()
         settle()
         dialog.grab().save(str(SHOTS / f"05_einstellungen_{name}.png"))
@@ -1024,12 +1024,14 @@ def main() -> int:
         subtabs[0].button(index).click()
         settle()
         dialog.grab().save(str(SHOTS / f"05_einstellungen_pausentimer_{index + 1}.png"))
-    dialog.tab_group.button(4).click()
+    dialog.tab_group.button(3).click()
     settle()
     assert abs(dialog.cam1_combo.width() - dialog.cam2_combo.width()) <= 1, "Kamera 1 und 2 müssen gleich breit sein"
     assert dialog.permanent_camera_combo.count() == 3, "Dauerhafte Ausgabe: Aus / Kamera 1 / Kamera 2"
     assert dialog.permanent_screen_combo.count() >= 1, "Dauerhafte Ausgabe: Bildschirme fehlen"
-    dialog.tab_group.button(3).click()
+    dialog.tab_group.button(2).click()
+    audio_tabs = [g for g in dialog.pages.widget(2).findChildren(_QBG) if g.buttons()][0]
+    audio_tabs.button(2).click()                                 # Unter-Reiter „Audio“
     settle()
     assert abs(dialog.audio_device_combo.width() - dialog.mic_device_combo.width()) <= 1, "Ausgabe und Eingabe gleich breit"
     dialog.close()
@@ -1596,17 +1598,17 @@ def main() -> int:
     dialog = _SettingsDialog(window)
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
-    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Videomischer", "Remote"], tab_names
+    assert tab_names == ["Allgemein", "Pausentimer", "Lieder & Audio", "Bild", "Remote"], tab_names
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)
     assert page(1).isAncestorOf(dialog.open_presentations_btn), "Pausenfolien-Ordner gehört zur Pausentimer-Vorlage"
     assert page(2).isAncestorOf(dialog.db_path_input) and page(2).isAncestorOf(dialog.sync_url_input)
     assert page(2).isAncestorOf(dialog.songlog_checkbox) and page(2).isAncestorOf(dialog.ccli_report_btn)
-    assert page(3).isAncestorOf(dialog.rec_path_input) and page(3).isAncestorOf(dialog.wp_checkbox)
-    assert page(4).isAncestorOf(dialog.cam1_combo) and page(4).isAncestorOf(dialog.permanent_screen_combo)
-    assert page(5).isAncestorOf(dialog.atem_ip_input), "ATEM gehört in den Reiter Videomischer"
-    assert page(6).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
+    assert page(2).isAncestorOf(dialog.rec_path_input) and page(2).isAncestorOf(dialog.wp_checkbox), "Audio gehört zu Lieder & Audio"
+    assert page(3).isAncestorOf(dialog.cam1_combo) and page(3).isAncestorOf(dialog.permanent_screen_combo)
+    assert page(3).isAncestorOf(dialog.atem_ip_input), "ATEM gehört in den Reiter Bild"
+    assert page(4).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
     for key in LEGACY_KEYS:                                   # alte Einstellungen (auch die PIN im Klartext) werden entfernt
         app_settings().setValue(key, "alt")
     window.remote.configure()
@@ -1838,6 +1840,27 @@ def main() -> int:
     assert plans_ctl.remove_file(later_day.isoformat(), 0) and len(plans_ctl.plans[0]["paths"]) == 1
     plans_ctl.remove(later_day.isoformat())
     assert plans_ctl.plans == []
+
+    # „Jetzt laden“: Dateien eines künftigen Termins sofort in die Ablage; am Tag selbst nicht doppelt
+    plans_ctl.add_files(event_day, [str(folder / "bild1.png")])
+    now_count = panel.count()
+    assert plans_ctl.load_now(event_day.isoformat()) == 1 and panel.count() == now_count + 1
+    assert plans_ctl.plans[0]["loaded"] and plans_ctl.load_now(event_day.isoformat()) == 0
+    plans_ctl.tick(event_day)
+    assert panel.count() == now_count + 1, "geladener Termin darf am Tag selbst nicht noch einmal laden"
+    plans_ctl.remove(event_day.isoformat())
+    panel.remove_row(panel.count() - 1)
+    assert panel.count() == now_count
+
+    # Datum als Auswahlliste: nächste Sonntage, eigenes Datum wird oben eingefügt
+    from ui.image_plan_ui import DateDropdown
+    dropdown = DateDropdown()
+    assert dropdown.itemData(0) and _date.fromisoformat(dropdown.itemData(0)).weekday() == 6
+    assert dropdown.itemData(dropdown.count() - 1) is None          # „Anderes Datum …“
+    odd_day = _date.today() + _td(days=3)
+    dropdown.select_day(odd_day)
+    assert dropdown.day() == odd_day and dropdown.currentIndex() == 0
+    dropdown.deleteLater()
 
     # PDF: jede Seite wird ein Bild in der Ablage
     from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter

@@ -3,8 +3,7 @@
 Bilder erkennt Qt selbst (``ui.images_panel.is_image_file``); hier stehen nur Video und Musik."""
 import os
 
-VIDEO = frozenset({"mp4", "mov", "m4v", "mkv", "webm", "avi"})
-AUDIO = frozenset({"mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"})
+from services.file_types import AUDIO, VIDEO
 
 
 def kind_of(path: str):

@@ -10,6 +10,8 @@ an PHP weiter). Der Platzhalter ``__SELF__`` setzt remote.php beim Ausliefern se
 """
 import json
 
+from services import file_types
+
 REQUIRED_VALUES = (
     "CARD_BG", "SURFACE", "SURFACE_LOW", "SURFACE_HOVER_TOP", "SURFACE_HOVER_BOTTOM", "SURFACE_PRESSED", "BORDER",
     "TRACK_BG", "TEXT_PRIMARY", "TEXT_SECONDARY", "TEXT_LABEL", "TEXT_MUTED", "ACCENT", "ACCENT_LIGHT", "ACCENT_GLOW",
@@ -196,7 +198,7 @@ HTML = """<!doctype html>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
         <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,.pptx,.ppt,.odp,audio/*,video/*" multiple hidden>
+          <input id="upload" type="file" accept="__ACCEPT__" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">
@@ -379,9 +381,10 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #dock, body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
+body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
 body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
+body.offline .dockbtn { opacity: .4; pointer-events: none; }   /* nur die Knöpfe dimmen: die Leiste bleibt deckend */
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
 /* Lied */
@@ -1751,6 +1754,7 @@ def build_assets(values: dict) -> dict:
     def fill(template: str) -> str:
         for name, svg in ICONS.items():
             template = template.replace(f"__ICON_{name}__", svg)
+        template = template.replace("__ACCEPT__", file_types.accept_attribute())
         for name in REQUIRED_VALUES:
             template = template.replace(f"__{name}__", str(values[name]))
         return template

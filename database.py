@@ -317,7 +317,15 @@ class DatabaseManager:
     # ------------------------------------------------------------------
     # Mediendaten
     # ------------------------------------------------------------------
-    _FULL_COLUMNS = "rowid, nummer, alias, titel, lyrics, audio1, audio2, bild1, bild2, bild3, bild4"
+    _TEXT_COLUMNS = ("rowid", "nummer", "alias", "titel", "lyrics")
+    _MEDIA_COLUMNS = ("audio1", "audio2", "bild1", "bild2", "bild3", "bild4")
+
+    def _full_columns(self) -> str:
+        """SELECT-Liste für Text + Medien. Fehlt eine Spalte in dieser Datenbank (z. B. umbenannt), kommt dafür NULL –
+        die übrigen Medien werden trotzdem gelesen (Reihenfolge der Spalten bleibt immer gleich)."""
+        existing = {row[1] for row in self._conn.execute("PRAGMA table_info(Data)")}
+        media = [name if name in existing else "NULL" for name in self._MEDIA_COLUMNS]
+        return ", ".join(self._TEXT_COLUMNS + tuple(media))
 
     def get_song_full_data(self, rowid):
         """Lädt Text + Medien eines Liedes. Lässt sich ein Medium nicht lesen, wird das Lied ohne Medien geladen –
@@ -326,7 +334,7 @@ class DatabaseManager:
             return None
         try:
             return self._conn.execute(
-                f"SELECT {self._FULL_COLUMNS} FROM Data WHERE rowid = ?", (rowid,)
+                f"SELECT {self._full_columns()} FROM Data WHERE rowid = ?", (rowid,)
             ).fetchone()
         except sqlite3.Error as exc:
             log.warning("Mediendaten bei ID %s nicht lesbar (%s) – Lied wird ohne Medien geladen.", rowid, exc)

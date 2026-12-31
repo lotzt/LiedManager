@@ -224,7 +224,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
         <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
-          <input id="upload" type="file" accept="image/*,application/pdf,.pptx,.ppt,.odp,audio/*,video/*" multiple hidden>
+          <input id="upload" type="file" accept=".aac,.avi,.bmp,.flac,.gif,.heic,.heif,.jpeg,.jpg,.key,.m4a,.m4v,.mkv,.mov,.mp3,.mp4,.odp,.ogg,.opus,.pdf,.png,.potx,.pps,.ppsm,.ppsx,.ppt,.pptm,.pptx,.tif,.tiff,.wav,.webm,.webp" multiple hidden>
         </label>
         <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
           <span>Für Termin</span> <input id="uploadDate" type="date">
@@ -408,9 +408,10 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #dock, body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
+body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
 body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
+body.offline .dockbtn { opacity: .4; pointer-events: none; }   /* nur die Knöpfe dimmen: die Leiste bleibt deckend */
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
 /* Lied */
