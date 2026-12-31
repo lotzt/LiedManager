@@ -418,8 +418,8 @@ class MainWindow(QMainWindow):
         self.gong_button.setGeometry(right - 2 * BTN - GAP, self.Y_SEARCH, BTN, BTN)
         self.settings_button.setGeometry(right - BTN, self.Y_SEARCH, BTN, BTN)
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
-        self.title_label.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.TITLE_H)
-        self.audio_section.setGeometry(self.PAD_X, self.Y_AUDIO, content_width, self.PANEL_H)
+        self.title_label.setGeometry(self.PAD_X + 8, self.Y_TITLE, content_width - 16, self.TITLE_H)   # Luft zum Rand der Karte
+        self.audio_section.setGeometry(self.PAD_X + 4, self.Y_AUDIO, content_width - 8, self.PANEL_H)
         self.song_card.setGeometry(self.PAD_X - 6, self.Y_TITLE - 5, content_width + 12,
                                    self.Y_AUDIO + self.PANEL_H - self.Y_TITLE + 10)
 
