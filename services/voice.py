@@ -27,6 +27,8 @@ KEY_SENSITIVITY = "voice_sensitivity"        # 1 (unempfindlich) … 5 (sehr emp
 DEFAULT_KEYWORD = "Lied"
 DEFAULT_KEYWORDS = "Lied = p\nLasst uns ... singen = p\nWir singen ... = p"
 KEY_MODEL = "voice_model"
+KEY_COMPACT = "compact_mode"              # Beta: kompakte Ansicht mit Sprachausgabe
+KEY_PRESELECT = "voice_preselect"         # Vorwahl: "" = aus, sonst "p:" + Präfix (z. B. "p:s"; "p:" = ohne Präfix)
 _BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 # Schlüssel -> (Dateiname, Mindestgröße zur Prüfung des Downloads, Anzeigename). „turbo“ versteht Deutsch deutlich besser.
 MODELS = {

@@ -1599,6 +1599,15 @@ def main() -> int:
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
     assert tab_names == ["Allgemein", "Pausentimer", "Lieder & Audio", "Bild", "Remote", "Sprache"], tab_names
+    assert "schwarz" in dialog.voice_books_input.toPlainText() and dialog.compact_checkbox is not None
+    height = window.height()
+    window.set_compact(True, save=False)                      # Beta: kompakte Ansicht
+    assert not window.compact_panel.isHidden() and window.recording_panel.isHidden() and window.pausentimer_panel.isHidden()
+    assert window.height() == height or window.height() == window.COLLAPSED_HEIGHT
+    window.voice.heard_line.emit("Lied 12 aus dem schwarzen", "→ Lied s12")
+    assert "s12" in window.compact_panel.output.toPlainText()
+    window.set_compact(False, save=False)
+    assert window.compact_panel.isHidden() and not window.recording_panel.isHidden()
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)

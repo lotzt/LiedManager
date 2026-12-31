@@ -3,7 +3,7 @@ import logging
 import re
 import time
 
-from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from services import voice, voice_commands as vc, voice_rules, voice_score as vs
 from services.settings import app_settings
@@ -18,6 +18,8 @@ CORRECTION_WITHIN_S = 45     # wählt jemand in dieser Zeit ein anderes Lied, wa
 class VoiceController(QObject):
     """Verbindet ``VoiceListener`` mit dem Hauptfenster. Ein- und ausgeschaltet wird in den Einstellungen; bei Aufnahme
     und Liedwiedergabe wird automatisch pausiert (Mikrofon und Lautsprecher bleiben frei)."""
+
+    heard_line = pyqtSignal(str, str)         # (gehörter Satz, Ergebnis) – für die Ausgabe der kompakten Ansicht
 
     def __init__(self, window):
         super().__init__(window)
@@ -37,6 +39,30 @@ class VoiceController(QObject):
         window.playback.playing_changed.connect(lambda _playing: self._sync_pause())
 
     # --- Zustand ---------------------------------------------------------------------------------------------------
+    def preselect(self):
+        """Vorwahl: Präfix, das gilt, wenn im Satz kein Buch und kein Buchstabe genannt wird; ``None`` = aus."""
+        value = str(app_settings().value(voice.KEY_PRESELECT, "", type=str))
+        return value[2:] if value.startswith("p:") else None
+
+    def set_preselect(self, prefix) -> None:
+        app_settings().setValue(voice.KEY_PRESELECT, "" if prefix is None else f"p:{prefix}")
+
+    @staticmethod
+    def summary(ev) -> str:
+        """Kurzes Ergebnis zu einem ausgewerteten Satz für die Anzeige."""
+        if ev is None:
+            return "kein Befehl"
+        command = ev.command
+        if command.kind != vc.SONG:
+            return {vc.SHOW: "Lied zeigen", vc.CLOSE: "schließen", vc.NEXT: "weiter", vc.PREV: "zurück"}.get(command.kind, "")
+        ranking = ev.ranking
+        if ranking is None or not ranking.candidates:
+            return f"suche „{command.text}“"
+        best = ranking.candidates[0].song
+        if ranking.decision == vs.LOAD:
+            return f"→ Lied {best.nummer}"
+        return "Auswahl: " + ", ".join(str(c.song.nummer) for c in ranking.candidates[:5])
+
     def enabled(self) -> bool:
         return bool(app_settings().value(voice.KEY_ENABLED, False, type=bool))
 
@@ -92,6 +118,9 @@ class VoiceController(QObject):
         ev = vs.Evaluation(text, phrase, command)
         if command.kind == vc.SONG:
             ev.signals = vs.analyze(command, self.rules, self.learning, phrase)
+            sig, pre = ev.signals, self.preselect()
+            if pre is not None and sig.number is not None and sig.forced is None and not sig.unknown_book:
+                sig.forced, sig.why_forced = pre, "Vorwahl"
             ev.ranking = vs.rank(self.window.db.all_songs(), ev.signals, self.rules)
         return ev
 
@@ -101,6 +130,7 @@ class VoiceController(QObject):
     def handle_text(self, text: str, source: str = "Sprache", force_dry: bool = False) -> None:
         ev = self.evaluate(text)
         log.info("Sprachsteuerung: „%s“ → %s", text, ev.command if ev else None)
+        self.heard_line.emit(text, self.summary(ev))
         window = self.test_window
         if window is not None and window.isVisible():
             window.show_result(ev, source) if ev else window.show_unknown(text)

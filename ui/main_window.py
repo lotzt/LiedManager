@@ -24,9 +24,11 @@ from services.recorder import AudioRecorder
 from services.screens import beamer_screen_index
 from services.settings import app_settings
 from services.settings_keys import KEY_MAIN_WINDOW_X, KEY_MAIN_WINDOW_Y
+from services.voice import KEY_COMPACT
 from ui import theme as t
 from ui import widgets as w
 from ui.camera_panel import CameraPanel
+from ui.compact_panel import CompactPanel
 from ui.gallery_window import AudioDeck, GalleryWindow
 from ui.images_panel import ImageDropFilter, ImagesPanel
 from ui.pause_window import Pausentimer
@@ -115,6 +117,9 @@ class MainWindow(QMainWindow):
         self._connect_services()
         self._refresh_audio_section()
         self.voice = VoiceController(self)       # Sprachsteuerung (nur wenn eingeschaltet)
+        self._compact = False
+        self.compact_panel = CompactPanel(self.voice, lambda: self.set_compact(False), self.card)   # Beta: kompakte Ansicht
+        self.compact_panel.hide()
         self.remote = RemoteController(self)     # Steuerung über die eigene Website – startet nur, wenn eingeschaltet
         self.uploader = RecordingUploader(self)  # Aufnahmen automatisch auf die Website laden (wenn eingeschaltet)
         self.sync = SyncController(self)         # teilt Datenbank-Änderungen über den Sync-Server (im Hintergrund)
@@ -126,6 +131,8 @@ class MainWindow(QMainWindow):
 
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
+        if app_settings().value(KEY_COMPACT, False, type=bool):
+            QTimer.singleShot(0, lambda: self.set_compact(True, save=False))
         QTimer.singleShot(1500, self.voice.configure)     # Sprachsteuerung nach dem Start einschalten, falls gewünscht
         QTimer.singleShot(1500, self._offer_setup_wizard)    # Erststart: Website einrichten
         QTimer.singleShot(20000, self._startup_check)     # Selbstprüfung, wenn Kameras und Verbindung Zeit hatten
@@ -202,6 +209,10 @@ class MainWindow(QMainWindow):
         self._esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         self._esc_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._esc_shortcut.activated.connect(self._on_escape_shortcut)
+        # Strg+K (Mac: Cmd+K) schaltet zwischen kompakter Ansicht (Beta) und Hauptprogramm um
+        self._compact_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        self._compact_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._compact_shortcut.activated.connect(lambda: self.set_compact(not self._compact))
         # Strg+S (Mac: Cmd+S) springt in die Suche – die Suche wird sonst nie von selbst angewählt
         self._search_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
         self._search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
@@ -413,7 +424,9 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._layout_children()
 
+    def _layout_children(self) -> None:
         content_width = self.CONTENT_W
         right = self.PAD_X + content_width
 
@@ -426,7 +439,10 @@ class MainWindow(QMainWindow):
         self.song_card.setGeometry(self.PAD_X - 6, self.Y_TITLE - 5, content_width + 12,
                                    self.Y_AUDIO + self.PANEL_H - self.Y_TITLE + 10)
 
-        list_h = self.Y_REC + self.PANEL_H - self.Y_TITLE
+        compact = getattr(self, "_compact", False)
+        list_h = (self.Y_AUDIO + self.PANEL_H if compact else self.Y_REC + self.PANEL_H) - self.Y_TITLE
+        if compact:
+            self.compact_panel.setGeometry(self.PAD_X, self.Y_REC, content_width, self.height() - self.FRAME_V - 10 - self.Y_REC)
         self.results_list.setGeometry(self.PAD_X, self.Y_TITLE, content_width, list_h)
         self.recording_panel.setGeometry(self.PAD_X, self.Y_REC, content_width, self.PANEL_H)
 
@@ -487,7 +503,25 @@ class MainWindow(QMainWindow):
     def _align_images_field(self) -> None:
         self.side_panel.align_field(self.pausentimer_panel.text_edit)
 
-    def _on_pausentimer_toggled(self, is_open: bool):
+    def set_compact(self, on: bool, save: bool = True) -> None:
+        """Beta: kompakte Ansicht (Suche, Bilder, Audio, Gehörtes, Vorwahl) ein- oder ausschalten; die Wahl bleibt gespeichert."""
+        on = bool(on)
+        if save:
+            app_settings().setValue(KEY_COMPACT, on)
+        self._compact = on
+        for widget in (self.recording_panel, self.pausentimer_panel, self.gong_button):
+            widget.setVisible(not on)
+        self.compact_panel.setVisible(on)
+        if on:
+            self.compact_panel.refresh_books()
+            self.compact_panel.sync_listening()
+        self._on_pausentimer_toggled(False if on else self.pausentimer_panel.is_open(), force=True)
+        self._layout_children()
+        self.focus_search(force=True)
+
+    def _on_pausentimer_toggled(self, is_open: bool, force: bool = False):
+        if self._compact and not force:
+            return                                           # in der kompakten Ansicht bleibt die Fenstergröße fest
         self.side_panel.set_open(is_open)
         extra = self.pausentimer_panel.open_extra_height() + self.OPEN_BOTTOM_GAP if is_open else 0   # Luft unter dem Textfeld
         pos = self.pos()
@@ -720,6 +754,10 @@ class MainWindow(QMainWindow):
             self.remote.configure()
             self.uploader.configure()
             self.voice.configure()
+            if app_settings().value(KEY_COMPACT, False, type=bool) != self._compact:
+                self.set_compact(not self._compact, save=False)
+            elif self._compact:
+                self.compact_panel.refresh_books()
 
     def _reload_database_if_changed(self):
         """Lädt die Datenbank neu, wenn in den Einstellungen eine andere ausgewählt wurde."""

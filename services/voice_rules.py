@@ -109,3 +109,47 @@ def ensure_file(file: str = "") -> str:
         with open(file, "w", encoding="utf-8") as handle:
             json.dump(DEFAULT_RULES, handle, ensure_ascii=False, indent=2)
     return file
+
+
+# --- Liederbücher bearbeiten (Einstellungen → Sprache) -------------------------------------------------------------------
+def books_to_text(books: list) -> str:
+    """Eine Zeile je Liederbuch: „rot, blau =“ (ohne Präfix) oder „schwarz, jugendlieder = s“."""
+    return "\n".join(f"{', '.join(words)} = {prefix}".rstrip() for prefix, words in books)
+
+
+def parse_books_text(text: str):
+    """Gegenstück zu ``books_to_text``. Gibt ``(bücher, fehler)`` zurück; ungültige Zeilen werden übersprungen.
+    ``bücher`` hat die Form von ``DEFAULT_RULES["bücher"]``."""
+    books, errors = [], []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        left, sep, right = line.partition("=")
+        words = [w.strip().lower() for w in re.split(r"[,;]", left) if w.strip()]
+        prefix = right.strip().lower()
+        if not sep or not words or not re.fullmatch(r"[a-zäöü]{0,3}", prefix):
+            errors.append(f"Zeile {number}: „{line}“ – erwartet „Farbe, Farbe = Präfix“ (Präfix 0–3 Buchstaben).")
+            continue
+        books.append({"präfix": prefix, "wörter": words})
+    return books, errors
+
+
+def save_books(books: list, file: str = "") -> None:
+    """Schreibt nur ``"bücher"`` in die Regeldatei; alles andere in der Datei bleibt erhalten."""
+    file = file or path()
+    try:
+        with open(file, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data["bücher"] = books
+    with open(file, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+
+
+def book_label(words: list, prefix: str) -> str:
+    """Anzeigename eines Liederbuchs, z. B. „Rot / Blau“."""
+    return " / ".join(w.capitalize() for w in words) + (f" ({prefix})" if prefix else " (ohne Präfix)")

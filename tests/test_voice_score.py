@@ -83,3 +83,26 @@ def test_ziffernschutz_beim_lernen(tmp_path):
     learning = VoiceLearning(str(tmp_path / "l.json"))
     learning.accepted(vc.normalize_phrase("Lied 512"), "p512")
     assert learning.lookup(vc.normalize_phrase("Lied 513")) is None
+
+
+def test_buecher_text_hin_und_zurueck(tmp_path):
+    books = voice_rules.default().books
+    parsed, errors = voice_rules.parse_books_text(voice_rules.books_to_text(books))
+    assert not errors
+    assert [(b["präfix"], b["wörter"]) for b in parsed] == [(p, w) for p, w in books]
+
+
+def test_buecher_text_fehler_und_neue_farbe(tmp_path):
+    parsed, errors = voice_rules.parse_books_text("gelb = x\nkaputt\nlila = zzzz\n\n")
+    assert parsed == [{"präfix": "x", "wörter": ["gelb"]}] and len(errors) == 2
+
+
+def test_buecher_speichern_behaelt_rest(tmp_path):
+    file = str(tmp_path / "r.json")
+    (tmp_path / "r.json").write_text(json.dumps({"schwellen": {"auto": 70}}), encoding="utf-8")
+    voice_rules.save_books([{"präfix": "x", "wörter": ["gelb"]}], file)
+    rules = voice_rules.load(file)
+    assert ("x", ["gelb"]) in rules.books and rules.limits["auto"] == 70
+    command = vc.parse("Lied 12 aus dem gelben", [("lied", "")])
+    sig = vs.analyze(command, rules)
+    assert sig.forced == "x"
