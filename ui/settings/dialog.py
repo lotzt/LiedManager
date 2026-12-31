@@ -1,18 +1,19 @@
 """Einstellungsdialog: setzt die Reiter (je eine Datei in ``ui/settings/``) zusammen, lädt und speichert die Werte."""
 
+import json
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
     QStackedWidget, QVBoxLayout,
 )
 
-from services import autostart, devices, screens, site_access, songlog, xair
+from services import atem, autostart, devices, screens, site_access, songlog
 from services.remote_relay import device_name
 from services.settings import app_settings
 from services.settings_keys import (
-    KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME,
-    KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_PRES_CHANNEL,
-    KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
+    KEY_ATEM_CAM_CHANNEL, KEY_ATEM_DEFAULT_CHANNEL, KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_ATEM_NAMES, KEY_ATEM_PRES_CHANNEL,
+    KEY_ATEM_START_CHANNEL, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME, KEY_CAMERA_AUTO, KEY_DATABASE_PATH, KEY_FULLSCREEN_MODE,
     KEY_PRESENTATION_SEASON, KEY_RECORDING_PATH,
 )
 from ui import theme as t
@@ -35,9 +36,10 @@ from version import __version__
 
 
 class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, CameraTab, MixerTab, RemoteTab, VoiceTab):
-    """Einstellungsdialog: Allgemein, Pausentimer, Lieder, Audio, Kamera, Mischpult, Remote."""
+    """Einstellungsdialog: Allgemein, Pausentimer, Lieder & Audio, Bild, Remote."""
 
     atem_test_done = pyqtSignal(bool, str)
+    site_upload_done = pyqtSignal(bool, str)
     update_check_requested = pyqtSignal()
     sync_requested = pyqtSignal(str, str)   # Adresse und Token aus den Feldern: sofort abgleichen
     sync_force_requested = pyqtSignal(str, str)   # dasselbe, aber „Alles neu hochladen“ (bestätigt)
@@ -93,14 +95,17 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
                                 info="Speicherort der WAV-Dateien. Hochladen: WordPress-Benutzer ab Rolle „Autor“; "
                                      "mit ffmpeg wird vorher eine kleine MP3 erstellt.")
         entries = (
-            ("Allgemein", self._page(program, display["beamer"])),
-            ("Pausentimer", self._page(self._subtabs(*pause))),
-            ("Lieder", self._page(self._subtabs(("Datenbank", data["db"], data["sync"]),
-                                                ("Gespielte Lieder", songlog["songlog"], songlog["ccli"])))),
-            ("Audio", self._page(audio["devices"], recordings)),
-            ("Kamera", self._page(*cameras)),
-            ("Mischpult", self._page(mixer["atem"], mixer["xair"])),   # Video- und Tonmischer an einer Stelle
-            ("Remote", self._page(remote["remote"])),
+            ("Allgemein", self._page(program, display["beamer"], intro="Start, Updates und wie Lieder auf dem Beamer aussehen.")),
+            ("Pausentimer", self._page(self._subtabs(*pause), intro="Pausenfolie, Uhrzeiten und Ansagen für den Beamer.")),
+            ("Lieder & Audio", self._page(self._subtabs(("Datenbank", data["db"], data["sync"]),
+                                                        ("Gespielte Lieder", songlog["songlog"], songlog["ccli"]),
+                                                        ("Audio", audio["devices"], recordings)),
+                                          intro="Liederdatenbank und Abgleich, die Liste der gespielten Lieder (CCLI) "
+                                                "sowie Audio-Ausgabe und Aufnahmen.")),
+            ("Bild", self._page(self._subtabs(("Kameras", *cameras), ("Videomischer", mixer["atem"])),
+                                intro="Kamera 1 ist die Beamer-Vorschau, Kamera 2 das Bild vom Pult-Laptop. Der Videomischer "
+                                      "wird am Pult geschaltet; hier nur Verbindung und Namen der Eingänge für die Website.")),
+            ("Remote", self._page(remote["remote"], remote["update"], intro="Bedienung per Handy über die eigene Website und deren Aktualisierung.")),
             ("Sprache", self._page(voice_tab["voice"])),
         )
         for index, (label, page) in enumerate(entries):
@@ -217,8 +222,8 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         self.atem_enabled_checkbox.setChecked(s.value(KEY_ATEM_ENABLED, False, type=bool))
         self.atem_ip_input.setText(s.value(KEY_ATEM_IP, "", type=str))
-        self.xair_enabled_checkbox.setChecked(s.value(xair.KEY_ENABLED, False, type=bool))
-        self.xair_ip_input.setText(s.value(xair.KEY_IP, "", type=str))
+        for field, name in zip(self.atem_name_inputs, atem.names()):
+            field.setText(name)
         self.atem_pres_spin.setValue(s.value(KEY_ATEM_PRES_CHANNEL, 3, type=int))
         self.atem_cam_spin.setValue(s.value(KEY_ATEM_CAM_CHANNEL, 4, type=int))
         self.atem_default_spin.setValue(s.value(KEY_ATEM_DEFAULT_CHANNEL, 1, type=int))
@@ -226,8 +231,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         self._select_data(self.audio_device_combo, s.value(devices.KEY_OUTPUT, "", type=str))
         self._select_data(self.mic_device_combo, s.value(devices.KEY_INPUT, "", type=str))
-        self.audio1_name_input.setText(s.value(KEY_AUDIO_1_NAME, "", type=str))
-        self.audio2_name_input.setText(s.value(KEY_AUDIO_2_NAME, "", type=str))
         self.rec_path_input.setText(s.value(KEY_RECORDING_PATH, "", type=str))
         self.update_checkbox.setChecked(s.value(KEY_CHECK_ON_START, True, type=bool))
         self._select_data(self.update_channel_combo, s.value(KEY_CHANNEL, "stable", type=str))
@@ -255,6 +258,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
         self.site_url_input.setText(s.value(KEY_SITE_URL, "", type=str))
         self.site_token_input.setText(site_access.token())     # ein Token für Remote, Abgleich und Aufnahmen
         self._update_url_hints()
+        self.load_ftp_fields()
         if getattr(self.parent(), "remote", None) is not None:
             self.site_status_label.setText(self.parent().remote.site_status)
 
@@ -265,6 +269,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
                 if index >= 0:
                     combo.setCurrentIndex(index)
 
+        self.camera_auto_input.setText(s.value(KEY_CAMERA_AUTO, "", type=str))
         self._select_data(self.permanent_camera_combo, s.value(KEY_PERMANENT_CAMERA, 0, type=int))
         saved_screen = s.value(KEY_PERMANENT_SCREEN, "", type=str)
         if saved_screen and self.permanent_screen_combo.findData(saved_screen) < 0:
@@ -296,8 +301,7 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(KEY_ATEM_ENABLED, self.atem_enabled_checkbox.isChecked())
         s.setValue(KEY_ATEM_IP, self.atem_ip_input.text().strip())
-        s.setValue(xair.KEY_ENABLED, self.xair_enabled_checkbox.isChecked())
-        s.setValue(xair.KEY_IP, self.xair_ip_input.text().strip())
+        s.setValue(KEY_ATEM_NAMES, json.dumps([f.text().strip() for f in self.atem_name_inputs], ensure_ascii=False))
         s.setValue(KEY_ATEM_PRES_CHANNEL, self.atem_pres_spin.value())
         s.setValue(KEY_ATEM_CAM_CHANNEL, self.atem_cam_spin.value())
         s.setValue(KEY_ATEM_DEFAULT_CHANNEL, self.atem_default_spin.value())
@@ -305,8 +309,6 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(devices.KEY_OUTPUT, self.audio_device_combo.currentData() or "")
         s.setValue(devices.KEY_INPUT, self.mic_device_combo.currentData() or "")
-        s.setValue(KEY_AUDIO_1_NAME, self.audio1_name_input.text().strip())
-        s.setValue(KEY_AUDIO_2_NAME, self.audio2_name_input.text().strip())
         s.setValue(KEY_RECORDING_PATH, self.rec_path_input.text().strip())
         s.setValue(KEY_DATABASE_PATH, self.db_path_input.text().strip())
         s.setValue(KEY_SYNC_URL, self.sync_url_input.text().strip())
@@ -320,8 +322,13 @@ class SettingsDialog(QDialog, FormBuilder, GeneralTab, SongsTab, AudioTab, Camer
 
         s.setValue(KEY_CAMERA_1_NAME, self.cam1_combo.currentText())
         s.setValue(KEY_CAMERA_2_NAME, self.cam2_combo.currentText())
+        try:
+            camera_windows = songlog.parse_windows(self.camera_auto_input.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Kamera-Zeitplan", f"{exc}\n\nDie bisherigen Zeiten bleiben gespeichert.")
+        else:
+            s.setValue(KEY_CAMERA_AUTO, songlog.format_windows(camera_windows))
         s.setValue(KEY_PERMANENT_CAMERA, self.permanent_camera_combo.currentData() or 0)
         s.setValue(KEY_PERMANENT_SCREEN, self.permanent_screen_combo.currentData() or "")
         s.sync()
-        xair.configure()                       # Mischpult-Verbindung mit den neuen Einstellungen starten/stoppen
         self.accept()

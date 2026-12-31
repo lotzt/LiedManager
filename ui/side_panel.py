@@ -121,6 +121,7 @@ class SidePanel(QFrame):
         self.images_count_label.setStyleSheet(t.caption_style())
         self.images_count_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         count_layout.addWidget(self.images_count_label, 1, Qt.AlignmentFlag.AlignVCenter)
+        count_layout.addWidget(images_panel.take_plan_button(), 0, Qt.AlignmentFlag.AlignVCenter)
         count_layout.addWidget(images_panel.take_clear_button(), 0, Qt.AlignmentFlag.AlignVCenter)
         cam_layout.addWidget(self.images_count_box)
         images_panel.setMinimumHeight(0)

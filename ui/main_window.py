@@ -17,26 +17,28 @@ from PyQt6.QtWidgets import (
 
 from database import DatabaseManager
 from paths import resolve_db_path
-from services import atem, songlog, songplan, xair
+from services import atem, media_kinds, selfcheck, site_access, songlog, songplan
 from services.gong import Gong
 from services.playback import AudioPlayback
 from services.recorder import AudioRecorder
 from services.screens import beamer_screen_index
 from services.settings import app_settings
-from services.settings_keys import KEY_AUDIO_1_NAME, KEY_AUDIO_2_NAME, KEY_MAIN_WINDOW_X, KEY_MAIN_WINDOW_Y
+from services.settings_keys import KEY_MAIN_WINDOW_X, KEY_MAIN_WINDOW_Y
 from ui import theme as t
 from ui import widgets as w
 from ui.camera_panel import CameraPanel
-from ui.gallery_window import GalleryWindow
+from ui.gallery_window import AudioDeck, GalleryWindow
 from ui.images_panel import ImageDropFilter, ImagesPanel
 from ui.pause_window import Pausentimer
 from ui.pausentimer_panel import PausentimerPanel
 from ui.player_panel import PlayerPanel
 from ui.presentation_window import ImagePresentationWindow
 from ui.recording_panel import RecordingPanel
+from ui.image_plan_ui import ImagePlanController
 from ui.recording_upload_ui import RecordingUploader
 from ui.settings_dialog import SettingsDialog
-from ui.songplan_dialog import SongPlanDialog, plan_icon, plan_tooltip
+from ui.tooltip import show_tip
+from ui.songplan_popup import SongPlanPopup, plan_icon, plan_tooltip
 from ui.side_panel import TAB_IMAGES, SidePanel
 from ui.sync_ui import SyncController
 from ui.updater_ui import UpdateController
@@ -49,14 +51,12 @@ BTN, GAP = t.BTN, t.GAP
 
 
 
-DEFAULT_AUDIO_NAMES = ("Audio 1", "Audio 2")
+DEFAULT_AUDIO_NAMES = ("Audio", "Audio 2")     # es wird nur Audio 1 verwendet; frei benennen kann man es nicht mehr
 
 def audio_names() -> tuple:
-    """Anzeigenamen der zwei Audiospuren eines Lieds (leer = „Audio 1“ / „Audio 2“)."""
-    settings = app_settings()
-    first = str(settings.value(KEY_AUDIO_1_NAME, "", type=str)).strip() or DEFAULT_AUDIO_NAMES[0]
-    second = str(settings.value(KEY_AUDIO_2_NAME, "", type=str)).strip() or DEFAULT_AUDIO_NAMES[1]
-    return first, second
+    """Anzeigenamen der Audiospuren (fest: „Audio“; Spur 2 wird nicht mehr verwendet)."""
+    return DEFAULT_AUDIO_NAMES
+
 
 class MainWindow(QMainWindow):
     """PyQt6-Hauptfenster des LiedManager 2.0."""
@@ -99,6 +99,8 @@ class MainWindow(QMainWindow):
         self.db = DatabaseManager()
         self.presentation_window = None
         self.gallery_window = None
+        self.audio_deck = AudioDeck(self)
+        self.audio_deck.state.connect(self._on_deck_state)
         self.current_song_summary = None
         self.current_song_full = None
         self._last_searched_query = ""
@@ -125,6 +127,8 @@ class MainWindow(QMainWindow):
         self.refresh_plan_button()
         QTimer.singleShot(0, self.prefill_planned_song)   # vorgemerktes Lied gleich beim Start in die Suchzeile
         QTimer.singleShot(1500, self.voice.configure)     # Sprachsteuerung nach dem Start einschalten, falls gewünscht
+        QTimer.singleShot(1500, self._offer_setup_wizard)    # Erststart: Website einrichten
+        QTimer.singleShot(20000, self._startup_check)     # Selbstprüfung, wenn Kameras und Verbindung Zeit hatten
 
     # ------------------------------------------------------------------
     # Aufbau
@@ -170,6 +174,13 @@ class MainWindow(QMainWindow):
             f"QFrame#MainFrame {{ background: {t.SURFACE_LOW}; border: 1px solid {t.BORDER}; "
             f"border-radius: {t.RADIUS}px; }}")
         self.main_frame.lower()
+        # Titel und Audio sitzen auf einer gemeinsamen Karte (nur sichtbar, solange ein Lied gewählt ist)
+        self.song_card = QFrame(self.card)
+        self.song_card.setObjectName("SongCard")
+        self.song_card.setStyleSheet(
+            f"QFrame#SongCard {{ background: {t.SURFACE}; border: 1px solid {t.BORDER}; border-radius: {t.RADIUS}px; }}")
+        self.song_card.hide()
+        self.title_label.installEventFilter(self)
         self.recording_panel = RecordingPanel(self.recorder)
         self.pausentimer_panel = PausentimerPanel(width=self.CONTENT_W)
         self._apply_announcement_box()
@@ -182,6 +193,7 @@ class MainWindow(QMainWindow):
                       self.audio_section, self.results_list, self.recording_panel,
                       self.pausentimer_panel):
             child.setParent(self.card)
+        self.song_card.stackUnder(self.title_label)       # über dem Rahmen, unter Titel und Audio
         self.results_list.hide()
         self.title_label.hide()
         self._build_empty_hint()
@@ -190,6 +202,10 @@ class MainWindow(QMainWindow):
         self._esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         self._esc_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
         self._esc_shortcut.activated.connect(self._on_escape_shortcut)
+        # Strg+S (Mac: Cmd+S) springt in die Suche – die Suche wird sonst nie von selbst angewählt
+        self._search_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
+        self._search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._search_shortcut.activated.connect(lambda: self.focus_search(force=True))
 
     def _connect_services(self):
         # Wiedergabe
@@ -203,7 +219,17 @@ class MainWindow(QMainWindow):
         self.camera_panel.fullscreen_opening.connect(lambda: self.close_beamer_windows(keep="camera"))
 
         # Seitenleiste
-        self.images_panel.open_requested.connect(self.open_gallery)
+        self.images_panel.open_requested.connect(self._open_media)
+        self.image_plans = ImagePlanController(self)       # Folgen für Termine (am Tag in die Ablage, danach gelöscht)
+        self.images_panel.plan_requested.connect(self.image_plans.open_dialog)
+        self.images_panel.order_changed.connect(
+            lambda: self.gallery_window.reorder(self.images_panel.paths()) if self.gallery_window is not None else None)
+        self.images_panel.audio_toggle_requested.connect(
+            lambda: self._media_control("audio_toggle"))
+        self.images_panel.audio_stop_requested.connect(
+            lambda: self._media_control("audio_stop"))
+        self.images_panel.audio_seek_requested.connect(
+            lambda ms: self._media_control("audio_seek", ms))
         self.images_panel.escape_requested.connect(self.handle_escape)
         self.images_panel.images_changed.connect(
             lambda: self.side_panel.set_images_count(self.images_panel.count()))
@@ -223,6 +249,39 @@ class MainWindow(QMainWindow):
             lambda running: self.close_beamer_windows(keep="pause") if running else None)   # Pausenfolie ersetzt Lied/Bilder/Kamera
         # keep="pause": der Mischer bleibt auf „Präsentation“ (sonst schaltete das Schließen ihn gleich wieder zurück)
 
+    def _offer_setup_wizard(self):
+        from services.settings import TEST_DIR_ENV
+        from ui import setup_wizard
+        if not os.environ.get(TEST_DIR_ENV) and setup_wizard.should_offer():      # in Tests nie ein Fenster öffnen
+            self.open_setup_wizard()
+
+    def open_setup_wizard(self):
+        from ui.setup_wizard import SetupWizard
+        if SetupWizard(self).exec():
+            self.remote.configure()                           # Fernsteuerung startet gleich mit den neuen Angaben
+            self.sync.configure()
+
+    def _startup_check(self):
+        """Prüft einmal nach dem Start, ob Datenbank, Kameras, Videomischer und Website zu den Einstellungen passen."""
+        from services.settings import TEST_DIR_ENV, app_settings
+        if os.environ.get(TEST_DIR_ENV):
+            return                                              # in Tests nie ein Fenster öffnen
+        from services.settings_keys import KEY_ATEM_ENABLED, KEY_ATEM_IP, KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME
+        settings = app_settings()
+        slots = self.camera_panel.slots
+        found = selfcheck.problems(
+            db_available=self.db.available,
+            camera_states=[getattr(slot, "state", "") for slot in slots],
+            camera_names=[str(settings.value(key, "", type=str)) for key in (KEY_CAMERA_1_NAME, KEY_CAMERA_2_NAME)],
+            atem_enabled=bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
+            atem_ip=str(settings.value(KEY_ATEM_IP, "", type=str)),
+            atem_module=atem.available(),
+            site_enabled=self.remote.site_enabled(), site_status=self.remote.site_status,
+            site_url=self.remote.site_url(), site_token=bool(site_access.token()))
+        self.startup_problems = found
+        if found:
+            QMessageBox.information(self, "Beim Start aufgefallen", "\n\n".join("• " + line for line in found))
+
     def _show_error(self, title: str, message: str):
         QMessageBox.warning(self, title, message)
 
@@ -236,6 +295,11 @@ class MainWindow(QMainWindow):
             QLineEdit.ActionPosition.LeadingPosition,
         )
         # rechts im Suchfeld: vorgemerkte Lieder (mit Anzahl) – Klick öffnet die Liste
+        self.add_plan_action = search_input.addAction(
+            w.themed_icon(w.ICON_PLUS, t.ACCENT_LIGHT, 18), QLineEdit.ActionPosition.TrailingPosition)
+        self.add_plan_action.setToolTip("Lied vormerken (Strg+Enter)")
+        self.add_plan_action.setVisible(False)
+        self.add_plan_action.triggered.connect(self.add_current_to_plan)
         self.plan_action = search_input.addAction(plan_icon(0), QLineEdit.ActionPosition.TrailingPosition)
         self.plan_action.triggered.connect(self.open_song_plan)
         search_input.setStyleSheet(t.input_style("QLineEdit", "0 12px"))
@@ -357,8 +421,10 @@ class MainWindow(QMainWindow):
         self.gong_button.setGeometry(right - 2 * BTN - GAP, self.Y_SEARCH, BTN, BTN)
         self.settings_button.setGeometry(right - BTN, self.Y_SEARCH, BTN, BTN)
         self.empty_hint.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.Y_REC - self.Y_TITLE - self.GAP_HINT)
-        self.title_label.setGeometry(self.PAD_X, self.Y_TITLE, content_width, self.TITLE_H)
-        self.audio_section.setGeometry(self.PAD_X, self.Y_AUDIO, content_width, self.PANEL_H)
+        self.title_label.setGeometry(self.PAD_X + 8, self.Y_TITLE, content_width - 16, self.TITLE_H)   # Luft zum Rand der Karte
+        self.audio_section.setGeometry(self.PAD_X + 4, self.Y_AUDIO, content_width - 8, self.PANEL_H)
+        self.song_card.setGeometry(self.PAD_X - 6, self.Y_TITLE - 5, content_width + 12,
+                                   self.Y_AUDIO + self.PANEL_H - self.Y_TITLE + 10)
 
         list_h = self.Y_REC + self.PANEL_H - self.Y_TITLE
         self.results_list.setGeometry(self.PAD_X, self.Y_TITLE, content_width, list_h)
@@ -393,10 +459,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_position()
+        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen (startet ggf. den Upload)
+        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
+        self.uploader.wait_on_close(self)  # läuft ein Upload: Fortschritt und Restzeit zeigen, warten oder beenden
         self.hide()                       # sofort weg vom Bildschirm; das Aufräumen (Abgleich, Mischer …) läuft danach
         QApplication.processEvents()
-        # Laufende Aufnahme sichern, statt eine Temp-Datei zurückzulassen
-        self.recorder.stop_and_save(self.recording_panel.preacher_input.text())
         self.voice.shutdown()
         self.playback.stop()
         self.camera_panel.stop_streams()
@@ -409,7 +476,6 @@ class MainWindow(QMainWindow):
         self.remote.shutdown()
         self.uploader.shutdown()
         self.db.close()
-        xair.shutdown()
         atem.wait_idle()
         event.accept()
 
@@ -457,11 +523,25 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Tastatur & Suche
     # ------------------------------------------------------------------
-    def focus_search(self):
+    def focus_search(self, force: bool = False):
+        """Fenster nach vorn; die Suche wird nur angewählt, wenn nicht gerade etwas anderes bedient wird (Ablage,
+        Prediger-Feld, Ansagen). ``force`` (Strg/Cmd+S): immer in die Suche springen und den Text markieren."""
         self.activateWindow()
-        self.search_input.setFocus()
+        if force:
+            self.search_input.setFocus()
+            self.search_input.selectAll()
+        else:
+            self._focus_search_if_idle()
+
+    def _focus_search_if_idle(self) -> None:
+        focused = QApplication.focusWidget()
+        if (focused is None or focused is self or focused is self.search_input
+                or focused is self.results_list or self.results_list.isAncestorOf(focused)):
+            self.search_input.setFocus()
 
     def eventFilter(self, obj, event):
+        if obj is self.title_label and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+            self.song_card.setVisible(event.type() == QEvent.Type.Show)
         if obj in getattr(self, "_hint_watched", ()) and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
             QTimer.singleShot(0, self._update_empty_hint)
         if obj is self.search_input and event.type() == QEvent.Type.MouseButtonDblClick:
@@ -471,6 +551,9 @@ class MainWindow(QMainWindow):
             key = event.key()
             if key == Qt.Key.Key_Escape:
                 self.handle_escape()
+                return True
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.add_current_to_plan()
                 return True
             if (self.gallery_window is not None and self.gallery_window.isVisible()
                     and key in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp)):
@@ -531,7 +614,7 @@ class MainWindow(QMainWindow):
         self._hide_search_list()
         self._last_searched_query = ""
         self.prefill_planned_song()
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
     def refresh_plan_button(self) -> None:
         """Anzahl der vorgemerkten Lieder am Symbol in der Suchzeile aktualisieren."""
@@ -540,13 +623,42 @@ class MainWindow(QMainWindow):
         self.plan_action.setToolTip(plan_tooltip(count))
 
     def open_song_plan(self) -> None:
-        dialog = SongPlanDialog(self.db, self)
-        dialog.changed.connect(self.refresh_plan_button)
-        dialog.exec()
-        self.refresh_plan_button()
-        if not self._beamer_showing():
-            self.prefill_planned_song()
+        """Liste der vorgemerkten Lieder klappt unter der Suchzeile auf."""
+        popup = SongPlanPopup(self.db, self)
+        popup.changed.connect(self.refresh_plan_button)
+        popup.picked.connect(self._on_plan_song_picked)
+        popup.destroyed.connect(lambda *_: self.refresh_plan_button())
+        self.song_plan_popup = popup
+        popup.show_below(self.search_input)
+
+    def _on_plan_song_picked(self, number: str) -> None:
+        self.search_input.setText(number)
+        self._on_search_return_pressed()
         self.focus_search()
+
+    def add_current_to_plan(self) -> None:
+        """Lied aus der Suchzeile vormerken: der markierte Treffer, sonst die eindeutige Nummer."""
+        text = self.search_input.text().strip()
+        number = None
+        if self.results_list.isVisible() and self.results_list.currentItem() is not None:
+            index = self.results_list.currentItem().data(Qt.ItemDataRole.UserRole)
+            if index is not None and 0 <= index < len(self._results):
+                number = str(self._results[index].nummer)
+        elif text:
+            songs = self.db.search_songs(text)
+            if len(songs) == 1:
+                number = str(songs[0].nummer)
+        if number is None:
+            show_tip("Nicht eindeutig – erst das Lied suchen", self.search_input.mapToGlobal(
+                self.search_input.rect().bottomLeft()))
+            return
+        songs = songplan.get()
+        if number.lower() not in [s.lower() for s in songs]:
+            songplan.set_songs(songs + [number])
+        self.search_input.clear()
+        self._hide_search_list()
+        self.refresh_plan_button()
+        show_tip(f"Nr. {number} vorgemerkt", self.search_input.mapToGlobal(self.search_input.rect().bottomLeft()))
 
     def prefill_planned_song(self) -> None:
         """Leere Suchzeile: das nächste vorgemerkte Lied eintragen (markiert – wer etwas tippt, ersetzt es).
@@ -632,13 +744,14 @@ class MainWindow(QMainWindow):
         self.search_input.blockSignals(True)
         self.search_input.clear()
         self.search_input.blockSignals(False)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
 
         if not self.db.available:
             QMessageBox.warning(self, "Datenbank fehlt",
                                 f"Die ausgewählte Datenbank wurde nicht gefunden:\n{new_path}")
 
     def _on_search_text_changed(self, text):
+        self.add_plan_action.setVisible(bool(text.strip()))
         if not text.strip():
             self._hide_search_list()
             self._last_searched_query = ""
@@ -653,9 +766,7 @@ class MainWindow(QMainWindow):
     def _on_search_return_pressed(self):
         text = self.search_input.text().strip()
         if not text:
-            if self.current_song_full:
-                self.open_presentation()
-            return
+            return              # leere Suchzeile + Enter: nichts zeigen (sonst erscheint ein schwarzes Beamer-Bild ohne Lied)
 
         if self.results_list.isVisible() and self.results_list.count() > 0:
             return        # Trefferliste: gewählt wird nur per Doppelklick auf einen Treffer
@@ -716,7 +827,7 @@ class MainWindow(QMainWindow):
             # Audio-Auswahl wieder anzeigen (z. B. nach Esc) – eine laufende Wiedergabe bleibt unberührt
             if self.current_song_full and self.audio_stack.currentIndex() in (self.AUDIO_EMPTY, self.AUDIO_NOTFOUND):
                 self._refresh_audio_section()
-            self.search_input.setFocus()
+            self._focus_search_if_idle()
 
     def _remember_query(self, nummer):
         """Zeigt die Liednummer im Suchfeld an, ohne eine neue Suche auszulösen."""
@@ -744,7 +855,7 @@ class MainWindow(QMainWindow):
         self.audio_section.setVisible(True)
         self.recording_panel.setVisible(True)
         self._remember_query(song.nummer)
-        self.search_input.setFocus()
+        self._focus_search_if_idle()
         voice_control = getattr(self, "voice", None)
         if voice_control is not None:
             voice_control.on_song_loaded(song)
@@ -768,6 +879,28 @@ class MainWindow(QMainWindow):
                 names += f"\n… und {len(failed) - 8} weitere"
             QMessageBox.warning(self, "Bilder", f"Diese Dateien konnten nicht als Bild gelesen werden:\n\n{names}")
 
+    def _open_media(self, row):
+        """Doppelklick in der Ablage: Musik startet für sich (ohne Bild), Bilder und Videos gehen auf den Beamer."""
+        paths = self.images_panel.paths()
+        if 0 <= row < len(paths) and media_kinds.kind_of(paths[row]) == "audio":
+            if self.gallery_window is not None and self.gallery_window.isVisible():
+                self.gallery_window.play_audio_at(row)   # Folge läuft schon: Bild bleibt, Lied startet (auch erneut)
+            else:
+                self.audio_deck.start(paths[row])
+            return
+        self.open_gallery(row)
+
+    def _on_deck_state(self, state):
+        if self.gallery_window is None or not self.gallery_window.isVisible():
+            self.images_panel.set_audio_state(state)
+
+    def _media_control(self, name, *args):
+        if self.gallery_window is not None and self.gallery_window.isVisible():
+            getattr(self.gallery_window, name)(*args)
+            return
+        deck_name = {"audio_toggle": "toggle", "audio_stop": "stop", "audio_seek": "seek"}[name]
+        getattr(self.audio_deck, deck_name)(*args)
+
     def open_gallery(self, start_index=0):
         """Zeigt die abgelegten Bilder ab ``start_index`` auf dem Beamer (dort per Klick weiter, Button zum Schließen)."""
         paths = self.images_panel.paths()
@@ -775,8 +908,17 @@ class MainWindow(QMainWindow):
             return
         atem.switch("presentation")
         screen_index = beamer_screen_index()
+        running = self.gallery_window
+        if (running is not None and running.isVisible()
+                and sorted(running._paths) == sorted(paths)):
+            if list(running._paths) != paths:
+                running.reorder(paths)
+            running.goto(start_index)             # die laufende Folge bleibt: Musik läuft weiter, nur das Bild wechselt
+            self.images_panel.select_row(start_index)
+            return
         self.close_beamer_windows()      # neues Bild ersetzt alles, was vorher auf dem Beamer war
-        self.gallery_window = GalleryWindow(paths, start_index, screen_index, main_window=self)
+        self.gallery_window = GalleryWindow(paths, start_index, screen_index, main_window=self, audio_deck=self.audio_deck)
+        self.gallery_window.audio_state.connect(self.images_panel.set_audio_state)
         self.gallery_window.close_requested.connect(self._on_gallery_close_requested)
         self.gallery_window.index_changed.connect(self.images_panel.select_row)   # heller Rahmen folgt dem Beamer
         self.images_panel.select_row(start_index)
@@ -804,6 +946,7 @@ class MainWindow(QMainWindow):
             atem.switch("default")        # Beamer ist leer: Mischer zurück auf den Standardkanal
 
     def close_gallery(self):
+        self.images_panel.set_audio_state(self.audio_deck.current_state())   # Musik läuft nach den Bildern weiter
         if self.gallery_window is not None:
             window, self.gallery_window = self.gallery_window, None
             window.close()
@@ -842,8 +985,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Audio-Bereich
     # ------------------------------------------------------------------
+    AUDIO_COLUMN = 6          # Datensatz-Spalte des Lieder-Audios: audio2 (audio1 wird nicht mehr verwendet)
+
     def _audio_blob(self, slot_index):
-        idx = 5 + slot_index
+        idx = self.AUDIO_COLUMN          # es gibt nur noch ein Audio; die Nummer des Platzes spielt keine Rolle mehr
         if not self.current_song_full or idx >= len(self.current_song_full):
             return None
         data = self.current_song_full[idx]
@@ -856,10 +1001,9 @@ class MainWindow(QMainWindow):
             return
 
         has1 = self._audio_blob(0) is not None
-        has2 = self._audio_blob(1) is not None
-        self.pill_audio1.setVisible(has1)
-        self.pill_audio2.setVisible(has2)
-        self.no_audio_label.setVisible(not (has1 or has2))
+        self.pill_audio1.setVisible(has1)                    # es wird nur noch Audio 1 verwendet
+        self.pill_audio2.setVisible(False)
+        self.no_audio_label.setVisible(not has1)
         self.pill_audio1.setChecked(False)
         self.pill_audio2.setChecked(False)
         self._set_audio_state(self.AUDIO_SELECT)

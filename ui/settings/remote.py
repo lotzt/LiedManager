@@ -1,9 +1,11 @@
 """Reiter „Remote“: LiedManager per Handy über die eigene Website bedienen."""
 
+import threading
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QLineEdit
 
-from services import site_access
+from services import site_access, site_upload
 from ui import theme as t
 from ui.sync_ui import STATUS_OFF
 from ui.web_remote_ui import KEY_DEVICE_NAME, KEY_SITE_ENABLED, KEY_SITE_TOKEN, KEY_SITE_URL
@@ -33,15 +35,85 @@ class RemoteTab:
         self.site_status_label.setWordWrap(True)
         self.site_status_label.setStyleSheet(t.hint_style())
         self.site_status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.ftp_host_input = self._line_edit("ftp.deine-domain.de")
+        self.ftp_host_input.setToolTip("FTP-Server (verschlüsselt, „FTP über TLS“). Bei All-Inkl: dieselben Daten wie in FileZilla.")
+        self.ftp_user_input = self._line_edit("FTP-Benutzer")
+        self.ftp_password_input = self._line_edit("FTP-Passwort")
+        self.ftp_password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.ftp_password_input.setToolTip("Wird im Schlüsselbund des Computers gespeichert")
+        self.ftp_dir_input = self._line_edit("steuerung")
+        self.ftp_dir_input.setToolTip("Ordner auf dem Server, in dem remote.php liegt (wird bei Bedarf angelegt)")
+        for edit in (self.ftp_host_input, self.ftp_user_input, self.ftp_password_input, self.ftp_dir_input):
+            edit.editingFinished.connect(self._save_ftp_fields)
+        self.ftp_button = self._outline_button("remote.php jetzt hochladen")
+        self.ftp_button.clicked.connect(self._start_upload)
+        self.ftp_status_label = QLabel("")
+        self.ftp_status_label.setWordWrap(True)
+        self.ftp_status_label.setStyleSheet(t.hint_style())
+        self.site_upload_done.connect(self._upload_finished)
+        self.wizard_btn = self._outline_button("Einrichtungsassistent …")
+        self.wizard_btn.setToolTip("Führt Schritt für Schritt durch Adresse, Token, Hochladen und Prüfung")
+        self.wizard_btn.clicked.connect(self._open_wizard)
         return {
+            "update": self._card(self._two_fields(self._field("FTP-Server", self.ftp_host_input),
+                                                  self._field("Ordner auf dem Server", self.ftp_dir_input),
+                                                  self._field("FTP-Benutzer", self.ftp_user_input),
+                                                  self._field("FTP-Passwort", self.ftp_password_input)),
+                                 self.ftp_button, self.ftp_status_label,
+                                 title="Website aktualisieren",
+                                 info="Lädt die zu diesem Programm passende remote.php auf deine Website – "
+                                      "statt sie von Hand per FileZilla hochzuladen. Deine Zugangsdaten "
+                                      "(liedmanager-zugang.php) bleiben unberührt."),
             "remote": self._card(self.site_checkbox,
                                  self._two_fields(self._field("Adresse der Website", self.site_url_input),
                                                   self._field("Token", self.site_token_input),
                                                   self._field("Name dieses Computers", self.device_name_input)),
-                                 self.site_status_label,
+                                 self.site_status_label, self.wizard_btn,
                                  title="Remote-Steuerung",
                                  info="Bedienung per Handy. LiedManager muss laufen; die PIN steht in remote.php."),
         }
+
+    def _open_wizard(self) -> None:
+        main = self.parent()
+        if main is not None and hasattr(main, "open_setup_wizard"):
+            self.accept()                          # Einstellungen schließen (speichert), der Assistent öffnet danach
+            main.open_setup_wizard()
+
+    def load_ftp_fields(self) -> None:
+        values = site_upload.saved()
+        self.ftp_host_input.setText(values[site_upload.KEY_FTP_HOST])
+        self.ftp_user_input.setText(values[site_upload.KEY_FTP_USER])
+        self.ftp_password_input.setText(values[site_upload.KEY_FTP_PASSWORD])
+        self.ftp_dir_input.setText(values[site_upload.KEY_FTP_DIR])
+
+    def _save_ftp_fields(self) -> None:
+        s = self.settings
+        s.setValue(site_upload.KEY_FTP_HOST, self.ftp_host_input.text().strip())
+        s.setValue(site_upload.KEY_FTP_USER, self.ftp_user_input.text().strip())
+        s.setValue(site_upload.KEY_FTP_PASSWORD, self.ftp_password_input.text())
+        s.setValue(site_upload.KEY_FTP_DIR, self.ftp_dir_input.text().strip())
+        s.sync()
+
+    def _start_upload(self) -> None:
+        self._save_ftp_fields()
+        args = (self.ftp_host_input.text(), self.ftp_user_input.text().strip(),
+                self.ftp_password_input.text(), self.ftp_dir_input.text())
+        self.ftp_button.setEnabled(False)
+        self.ftp_status_label.setText("Wird hochgeladen …")
+
+        def work():
+            try:
+                self.site_upload_done.emit(True, site_upload.upload(*args))
+            except site_upload.UploadError as exc:
+                self.site_upload_done.emit(False, str(exc))
+            except Exception as exc:                      # nie still hängen bleiben
+                self.site_upload_done.emit(False, f"Unerwarteter Fehler: {exc}")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _upload_finished(self, ok: bool, message: str) -> None:
+        self.ftp_button.setEnabled(True)
+        self.ftp_status_label.setText(("✓ " if ok else "✗ ") + message)
 
     def set_site_status(self, text: str) -> None:
         self.site_status_label.setText(text)

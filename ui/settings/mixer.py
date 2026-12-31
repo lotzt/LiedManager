@@ -1,4 +1,4 @@
-"""Reiter „Mischpult“: ATEM-Videomischer und Behringer X AIR."""
+"""Reiter „Videomischer“: ATEM-Videomischer."""
 import threading
 
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -60,6 +60,24 @@ class MixerTab:
             grid.addWidget(label, row, 0)
             grid.addWidget(spin, row, 1)
 
+        # Namen der Eingänge 1–4: erscheinen unter den Knöpfen auf der Website
+        self.atem_name_inputs = []
+        names_grid = QGridLayout()
+        names_grid.setHorizontalSpacing(t.GAP)
+        names_grid.setVerticalSpacing(10)
+        names_grid.setColumnStretch(1, 1)
+        for index in range(4):
+            label = QLabel(f"Eingang {index + 1}")
+            label.setStyleSheet(f"font-size: {t.FS}px; color: {t.TEXT_LABEL};")
+            field = self._line_edit("z. B. Kanzel")
+            field.setMaxLength(20)
+            field.setToolTip("Name unter dem Knopf auf der Website")
+            self.atem_name_inputs.append(field)
+            names_grid.addWidget(label, index, 0)
+            names_grid.addWidget(field, index, 1)
+        names_caption = QLabel("Namen der Eingänge")
+        names_caption.setStyleSheet(t.caption_style())
+
         first_items = [self.atem_enabled_checkbox]
         if not atem.available():
             missing = QLabel("ATEM-Modul (PyATEMMax) fehlt – wird beim nächsten Start installiert.")
@@ -68,17 +86,10 @@ class MixerTab:
             first_items.append(missing)
         first_items += [ip_box, self.atem_status_label]
 
-        self.xair_enabled_checkbox = self._checkbox("Über die Webseite steuern")
-        self.xair_enabled_checkbox.setToolTip("Kanäle 1–8 in der Web-Fernsteuerung")
-        self.xair_ip_input = self._line_edit("z. B. 192.168.10.50")
-        self.xair_ip_input.setToolTip("IP-Adresse des Pults")
-
         inputs_caption = QLabel("Eingänge")
         inputs_caption.setStyleSheet(t.caption_style())
         return {
-            "atem": self._card(*first_items, inputs_caption, grid, title="ATEM-Mischer"),   # Verbindung und Eingänge in einer Karte
-            "xair": self._card(self.xair_enabled_checkbox, self._field("IP-Adresse", self.xair_ip_input), title="Behringer X AIR",
-                               info="Lauter, leiser und Mute für die Kanäle 1–8 in der Web-Fernsteuerung."),
+            "atem": self._card(*first_items, inputs_caption, grid, names_caption, names_grid, title="ATEM-Mischer"),   # Verbindung und Eingänge in einer Karte
         }
 
     def _set_atem_status(self, kind: str, text: str):

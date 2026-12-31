@@ -407,7 +407,9 @@ class ServerSync:
         select = ", ".join((KEY_COLUMN,) + tuple(columns) + ((f'"{ccli_col}"',) if ccli_col else ()))
         values = conn.execute(f"SELECT {select} FROM Data WHERE rowid = ?", (rowid,)).fetchone()
         by_name = dict(zip(columns, values[1:1 + len(columns)]))
-        payload = {"nummer": _pack(values[0]), "cols": {c: _pack(by_name.get(c)) for c in CONTENT_COLUMNS}}
+        # Nur Spalten, die es in dieser Datenbank gibt: fehlt eine (z. B. umbenannt), wird sie NICHT als „leer“ gesendet –
+        # sonst würden alle anderen Geräte ihre Medien damit überschreiben.
+        payload = {"nummer": _pack(values[0]), "cols": {c: _pack(by_name[c]) for c in CONTENT_COLUMNS if c in by_name}}
         if ccli_col:                                        # leer mitsenden: so wird auch ein Löschen weitergegeben
             payload["cols"]["ccli"] = clean_ccli(values[-1])
         return json.dumps(payload, separators=(",", ":"))
@@ -677,10 +679,12 @@ class ServerSync:
                 if key in mapping:
                     conn.execute("DELETE FROM Data WHERE rowid = ?", (mapping[key],))
             else:
+                sent = [c for c in columns if c in cols]           # was der Sender nicht mitschickt, bleibt wie es ist
                 payload = [cols.get(c) for c in columns]
                 if key in mapping:
-                    conn.execute(f"UPDATE Data SET {', '.join(c + ' = ?' for c in columns)} WHERE rowid = ?",
-                                 (*payload, mapping[key]))
+                    if sent:
+                        conn.execute(f"UPDATE Data SET {', '.join(c + ' = ?' for c in sent)} WHERE rowid = ?",
+                                     (*[cols[c] for c in sent], mapping[key]))
                 else:
                     insert_columns = [KEY_COLUMN] + columns
                     conn.execute(f"INSERT INTO Data ({', '.join(insert_columns)}) "

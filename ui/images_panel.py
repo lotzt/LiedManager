@@ -4,6 +4,7 @@
 * ``ImagesPanel``      zeigt die abgelegten Bilder als Vorschau; Doppelklick wirft sie auf den Beamer.
 * ``load_image``       lädt ein Bild verkleinert und nach EXIF-Ausrichtung gedreht (wird auch von der Galerie genutzt).
 """
+import logging
 import os
 from pathlib import Path
 import re
@@ -12,17 +13,22 @@ from PyQt6.QtCore import (
     QEvent, QEventLoop, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
-    QColor, QCursor, QImageIOHandler, QImageReader, QPainter, QPainterPath, QPen, QPixmap,
+    QColor, QCursor, QImage, QImageIOHandler, QImageReader, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PyQt6.QtWidgets import (
+    QSlider,
     QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMenu, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 from paths import user_data_dir
+from services import media_kinds, pdf_pages
+from ui.reorder import ReorderMixin
 from ui import theme as t
 from ui import widgets as w
 from ui.tooltip import show_tip
+
+log = logging.getLogger(__name__)
 
 MAX_SIDE = 3840          # größere Bilder werden beim Laden auf 4K-Kantenlänge verkleinert
 THUMB_W, THUMB_H = 192, 108   # 16:9; Karte (+ 2 × 6 px) = 204 px = genau die Breite der Seitenleiste (wie die Kamerafelder)
@@ -42,10 +48,11 @@ _suffixes = None
 def _discard_upload(path: str) -> None:
     """Hochgeladene Bilder (Ordner web_uploads) werden mit dem Entfernen aus der Ablage auch von der Platte gelöscht."""
     try:
-        folder = (user_data_dir() / "web_uploads").resolve()
         target = Path(path).resolve()
-        if folder in target.parents:
-            target.unlink()
+        for name in ("web_uploads", "pdf_seiten"):
+            if (user_data_dir() / name).resolve() in target.parents:
+                target.unlink()
+                break
     except OSError:
         pass
 
@@ -64,6 +71,50 @@ def is_image_file(path: str) -> bool:
     return os.path.splitext(path)[1][1:].lower() in image_suffixes()
 
 
+def is_sequence_file(path: str) -> bool:
+    """Darf in die Folge: Bild, PDF, Video oder Musik."""
+    return (is_image_file(path) or pdf_pages.is_pdf(path) or pdf_pages.is_presentation(path)
+            or media_kinds.is_media(path))
+
+
+def media_thumb_image(kind: str, name: str, width: int = THUMB_W * THUMB_DPR, height: int = THUMB_H * THUMB_DPR) -> QImage:
+    """Platzhalter für Video/Musik: dunkle Fläche mit Symbol und Dateiname (QImage, daher in jedem Thread nutzbar)."""
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    image.fill(QColor("#1d1b1a"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    accent = QColor(t.ACCENT_LIGHT)
+    cx, cy, size = width / 2, height * 0.40, height * 0.26
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(accent)
+    if kind == "video":                                       # Dreieck „Abspielen“
+        path = QPainterPath()
+        path.moveTo(cx - size * 0.6, cy - size)
+        path.lineTo(cx + size * 0.9, cy)
+        path.lineTo(cx - size * 0.6, cy + size)
+        path.closeSubpath()
+        painter.drawPath(path)
+    else:                                                     # Note
+        painter.drawEllipse(QRectF(cx - size * 0.9, cy + size * 0.2, size * 0.9, size * 0.7))
+        painter.drawRect(QRectF(cx - size * 0.1, cy - size * 0.9, size * 0.14, size * 1.4))
+        painter.drawRect(QRectF(cx - size * 0.1, cy - size * 0.9, size * 0.8, size * 0.28))
+    font = painter.font()
+    font.setPixelSize(max(10, int(height * 0.09)))
+    painter.setFont(font)
+    painter.setPen(QColor(t.TEXT_PRIMARY))
+    text_rect = QRectF(width * 0.06, height * 0.70, width * 0.88, height * 0.26)
+    label = painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, int(text_rect.width()))
+    painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, label)
+    painter.end()
+    return image
+
+
+def format_clock(milliseconds) -> str:
+    """Millisekunden als „m:ss“."""
+    seconds = max(0, int(milliseconds)) // 1000
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
 def natural_key(name: str):
     """Sortierschlüssel, der „bild2“ vor „bild10“ stellt."""
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", name)]
@@ -78,24 +129,61 @@ def image_paths_from_mime(mime) -> list:
         if not url.isLocalFile():
             continue
         path = url.toLocalFile()
-        if os.path.isdir(path) or is_image_file(path):
+        if os.path.isdir(path) or is_sequence_file(path):
             paths.append(path)
     return paths
 
 
-def expand_paths(paths) -> list:
+def expand_paths(paths, failed=None) -> list:
     """Ordner werden durch die darin liegenden Bilder ersetzt (alphabetisch, ohne Unterordner)."""
     files = []
     for path in paths:
         if os.path.isdir(path):
             try:
-                names = [n for n in os.listdir(path) if not n.startswith(".") and is_image_file(n)]
+                names = [n for n in os.listdir(path) if not n.startswith(".") and is_sequence_file(n)]
             except OSError:
                 continue
             files.extend(os.path.join(path, n) for n in sorted(names, key=natural_key))
+        elif pdf_pages.is_pdf(path):
+            files.extend(_pdf_to_images(path))
+        elif pdf_pages.is_presentation(path):
+            pages = _presentation_to_images(path)
+            files.extend(pages)
+            if not pages and failed is not None:
+                failed.append(os.path.basename(path) + (" (LibreOffice fehlt – als PDF exportieren)"
+                                                        if not pdf_pages.find_libreoffice() else ""))
         else:
             files.append(path)
     return files
+
+
+def _pdf_to_images(pdf: str) -> list:
+    """Jede PDF-Seite wird ein Bild. Liegt die PDF in einem Upload-/Termin-Ordner, bleiben die Seiten dort daneben."""
+    own = [(user_data_dir() / name).resolve() for name in ("web_uploads", "folgen")]
+    here = Path(pdf).resolve().parent
+    base = here if any(o == here or o in here.parents for o in own) else user_data_dir() / "pdf_seiten"
+    try:
+        pages = pdf_pages.render_pdf(pdf, pdf_pages.pages_folder(pdf, base))
+    except Exception:
+        log.warning("PDF konnte nicht gelesen werden: %s", pdf, exc_info=True)
+        return []
+    if pages and base == here:
+        _discard_upload(pdf)                                   # nur die Seiten behalten
+    return pages
+
+
+def _presentation_to_images(path: str) -> list:
+    """PowerPoint/Impress -> PDF (LibreOffice) -> eine Bilddatei je Folie."""
+    own = [(user_data_dir() / name).resolve() for name in ("web_uploads", "folgen")]
+    here = Path(path).resolve().parent
+    base = here if any(o == here or o in here.parents for o in own) else user_data_dir() / "pdf_seiten"
+    pdf = pdf_pages.presentation_to_pdf(path, base / "_folien")
+    if not pdf:
+        return []
+    pages = _pdf_to_images(pdf)
+    if pages and base == here:
+        _discard_upload(path)
+    return pages
 
 
 def load_image(path: str, max_side: int = MAX_SIDE):
@@ -232,7 +320,7 @@ class _ThumbDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class _ThumbList(w.SmoothListWidget):
+class _ThumbList(ReorderMixin, w.SmoothListWidget):
     """Vorschau-Liste mit sanftem Mausrad-Scrollen.
 
     * Ein Rastschritt am Mausrad bewegt die Liste nur um etwa ein drittel Bild und gleitet ruhig nach (statt zu springen).
@@ -240,6 +328,7 @@ class _ThumbList(w.SmoothListWidget):
     * Ein Klick oder Doppelklick auf ein halb sichtbares Bild scrollt die Liste NICHT mehr von allein;
       nur Pfeiltasten und das Programm selbst (neue Bilder, Entfernen) bringen das aktuelle Bild ins Sichtfeld.
     """
+    row_moved = pyqtSignal(int, int)            # Bild per Maus an eine andere Stelle gezogen (von, nach)
     remove_requested = pyqtSignal()
     remove_row_requested = pyqtSignal(int)      # ✕ auf einem Bild geklickt
     escape_requested = pyqtSignal()
@@ -263,7 +352,7 @@ class _ThumbList(w.SmoothListWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setStyleSheet("QListWidget { background: transparent; border: 0; outline: 0; }")
         self.viewport().setStyleSheet("background: transparent;")
-        self.setDragEnabled(False)
+        self._reorder_setup()                # Bilder per Maus ziehen ändert die Reihenfolge
 
     def wheelEvent(self, event):
         event.ignore()                      # das Mausrad gehört dem äußeren Feld (Kameras + Bilder scrollen zusammen)
@@ -374,6 +463,11 @@ class ImagesPanel(QWidget):
     open_requested = pyqtSignal(int)
     escape_requested = pyqtSignal()
     images_changed = pyqtSignal()
+    plan_requested = pyqtSignal()        # „Termin“-Knopf: Bilderfolgen planen
+    audio_toggle_requested = pyqtSignal()   # Musik-Leiste: Pause/Weiter
+    audio_stop_requested = pyqtSignal()
+    audio_seek_requested = pyqtSignal(int)  # Millisekunden
+    order_changed = pyqtSignal()         # Reihenfolge der Folge wurde geändert (Beamer-Galerie muss mitziehen)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -400,6 +494,56 @@ class ImagesPanel(QWidget):
         self._header = header
         layout.addLayout(header)
 
+        # Musik-Leiste: erscheint, solange auf dem Beamer eine Musikdatei der Folge läuft
+        self.music_bar = QWidget()
+        music = QVBoxLayout(self.music_bar)
+        music.setContentsMargins(0, 0, 0, 0)
+        music.setSpacing(4)
+        self.music_name = QLabel()
+        self.music_name.setStyleSheet(t.caption_style())
+        music.addWidget(self.music_name)
+        music_row = QHBoxLayout()
+        music_row.setSpacing(8)
+        self.music_play = QPushButton("⏸")
+        self.music_stop = QPushButton("■")
+        for button, tip in ((self.music_play, "Musik anhalten / fortsetzen"), (self.music_stop, "Musik stoppen")):
+            button.setFixedSize(30, 30)
+            button.setToolTip(tip)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(t.pill_button_style(radius=15, font_size=13) + "QPushButton { padding: 0; }")
+            music_row.addWidget(button)
+        self.music_slider = QSlider(Qt.Orientation.Horizontal)
+        self.music_slider.setRange(0, 1000)
+        self.music_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        music_row.addWidget(self.music_slider, 1)
+        self.music_time = QLabel("0:00 / 0:00")
+        self.music_time.setStyleSheet(t.hint_style())
+        music_row.addWidget(self.music_time)
+        music.addLayout(music_row)
+        self._music_length = 0
+        self._music_seeking = False
+        self.music_play.clicked.connect(self.audio_toggle_requested)
+        self.music_stop.clicked.connect(self.audio_stop_requested)
+        self.music_slider.sliderPressed.connect(lambda: setattr(self, "_music_seeking", True))
+        self.music_slider.sliderReleased.connect(self._music_seek_released)
+        self.music_bar.hide()
+        layout.addWidget(self.music_bar)
+
+        # „Rückgängig“ nach dem Entfernen (für kurze Zeit)
+        self._undo = []
+        self._undo_timer = QTimer(self)
+        self._undo_timer.setSingleShot(True)
+        self._undo_timer.timeout.connect(self._finish_undo)
+        self.undo_btn = QPushButton("↶ Rückgängig")
+        self.undo_btn.setFixedHeight(30)
+        self.undo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.undo_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.undo_btn.setStyleSheet(t.pill_button_style(radius=15, font_size=12))
+        self.undo_btn.clicked.connect(self.undo_remove)
+        self.undo_btn.hide()
+        layout.addWidget(self.undo_btn)
+
         # Leerer Zustand: gleiche Optik wie ein freier Kamera-Platz
         self.empty_label = QLabel("Bilder oder Ordner\nhierher ziehen")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -414,12 +558,24 @@ class ImagesPanel(QWidget):
         self.list.itemDoubleClicked.connect(lambda item: self.open_requested.emit(self.list.row(item)))
         self.list.remove_requested.connect(self.remove_selected)
         self.list.remove_row_requested.connect(self.remove_row)
+        self.list.row_moved.connect(self.move_row)
         self.list.escape_requested.connect(self.escape_requested)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._show_menu)
         layout.addWidget(self.list, 1, Qt.AlignmentFlag.AlignTop)   # Liste beginnt immer oben (kein Verrutschen bei Überhöhe)
 
         self._after_change()
+
+    def take_plan_button(self) -> QPushButton:
+        """Knopf „Termin“ (Folgen für einen Tag vormerken); steht wie das ✕ in der Kopfzeile der Seitenleiste."""
+        button = QPushButton("Termin")
+        button.setFixedHeight(28)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setToolTip("Bilder, Musik und Videos für einen Termin vormerken")
+        button.setStyleSheet(t.pill_button_style(radius=14, font_size=12) + "QPushButton { padding: 0 12px; }")
+        button.clicked.connect(self.plan_requested)
+        return button
 
     def take_clear_button(self) -> QPushButton:
         """Gibt das ✕ an die Seitenleiste ab (es steht dort neben der Anzahl). Die eigene Kopfzeile ist danach leer und
@@ -446,18 +602,27 @@ class ImagesPanel(QWidget):
         first_new_row = None
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
-            for path in expand_paths(paths):
+            for path in expand_paths(paths, failed):
                 if path in self._paths:
                     continue
                 if added and added % 6 == 0:
                     QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)   # Fenster friert bei vielen Bildern nicht ein
-                image = load_image(path, max_side=THUMB_W * THUMB_DPR * 2)
-                if image is None:
-                    failed.append(os.path.basename(path))
-                    continue
+                kind = media_kinds.kind_of(path)
+                if kind:                                  # Video/Musik: Platzhalter statt Vorschaubild
+                    if not os.path.isfile(path):
+                        failed.append(os.path.basename(path))
+                        continue
+                    pixmap = QPixmap.fromImage(media_thumb_image(kind, os.path.basename(path)))
+                    pixmap.setDevicePixelRatio(THUMB_DPR)
+                else:
+                    image = load_image(path, max_side=THUMB_W * THUMB_DPR * 2)
+                    if image is None:
+                        failed.append(os.path.basename(path))
+                        continue
+                    pixmap = make_thumbnail(image)
                 item = QListWidgetItem()
-                item.setData(Qt.ItemDataRole.UserRole, make_thumbnail(image))
-                item.setToolTip(f"{os.path.basename(path)}\nDoppelklick: anzeigen · ✕ oben rechts: entfernen · Esc: schließen")
+                item.setData(Qt.ItemDataRole.UserRole, pixmap)
+                item.setToolTip(f"{os.path.basename(path)}\nDoppelklick: anzeigen · ziehen: Reihenfolge ändern · ✕ oben rechts: entfernen · Esc: schließen")
                 self.list.addItem(item)
                 self._paths.append(path)
                 if first_new_row is None:
@@ -472,26 +637,94 @@ class ImagesPanel(QWidget):
             self._after_change()
         return added, failed
 
-    def remove_selected(self) -> None:
+    def set_audio_state(self, state) -> None:
+        """Zeigt Name, Zeit und Knöpfe der laufenden Musik; ``None`` blendet die Leiste aus."""
+        if not state:
+            self.music_bar.hide()
+            return
+        name, position, length, playing = state[:4]
+        kind = state[4] if len(state) > 4 else "audio"
+        self._music_length = max(0, int(length))
+        self.music_name.setText(f"{'▶ Video' if kind == 'video' else '♪ Musik'}: {name}")
+        self.music_play.setText("⏸" if playing else "▶")
+        if not self._music_seeking:
+            self.music_slider.setValue(round(position * 1000 / self._music_length) if self._music_length else 0)
+        self.music_time.setText(f"{format_clock(position)} / {format_clock(length)}")
+        self.music_bar.show()
+
+    def _music_seek_released(self) -> None:
+        self._music_seeking = False
+        if self._music_length:
+            self.audio_seek_requested.emit(round(self.music_slider.value() * self._music_length / 1000))
+
+    UNDO_SECONDS = 15
+
+    def _remember_removed(self, entries: list) -> None:
+        """Merkt Entferntes (Zeile, Pfad) für „Rückgängig“; Dateien werden erst nach Ablauf der Frist wirklich gelöscht."""
+        self._finish_undo()
+        self._undo = entries
+        count = len(entries)
+        self.undo_btn.setText("↶ Rückgängig" if count == 1 else f"↶ {count} Einträge zurückholen")
+        self.undo_btn.show()
+        self._undo_timer.start(self.UNDO_SECONDS * 1000)
+
+    def _finish_undo(self) -> None:
+        """Frist vorbei (oder neues Entfernen): jetzt gelten die Einträge als endgültig entfernt."""
+        self._undo_timer.stop()
+        for _row, path in self._undo:
+            _discard_upload(path)
+        self._undo = []
+        self.undo_btn.hide()
+
+    def undo_remove(self) -> None:
+        entries, self._undo = self._undo, []
+        self._undo_timer.stop()
+        self.undo_btn.hide()
+        for row, path in entries:                    # in der alten Reihenfolge: jede Zeile steht wieder an ihrer Stelle
+            added, _failed = self.add_paths([path])
+            if added and row < self.list.count() - 1:
+                self.move_row(self.list.count() - 1, row)
+        self.order_changed.emit()
+
+    def remove_selected(self, undoable: bool = True) -> None:
         row = self.list.currentRow()
         if row < 0:
             return
         self.list.takeItem(row)
-        _discard_upload(self._paths[row])
+        if undoable:
+            self._remember_removed([(row, self._paths[row])])
+        else:
+            _discard_upload(self._paths[row])
         del self._paths[row]
         if self.list.count():
             self.list.set_current_row_visible(min(row, self.list.count() - 1))
         self._after_change()
 
-    def remove_row(self, row: int) -> None:
-        """Ein bestimmtes Bild entfernen (✕ am Bild)."""
+    def move_row(self, row: int, target: int) -> bool:
+        """Setzt einen Eintrag der Folge an eine andere Stelle. Gibt ``True`` zurück, wenn sich etwas geändert hat."""
+        count = self.list.count()
+        target = max(0, min(target, count - 1))
+        if not 0 <= row < count or row == target:
+            return False
+        item = self.list.takeItem(row)
+        self.list.insertItem(target, item)
+        self._paths = media_kinds.move(self._paths, row, target)
+        self.list.setCurrentRow(target)
+        self.list.set_current_row_visible(target)
+        self._after_change()
+        self.order_changed.emit()
+        return True
+
+    def remove_row(self, row: int, undoable: bool = True) -> None:
+        """Ein bestimmtes Bild entfernen (✕ am Bild). ``undoable=False`` für automatisches Aufräumen (Termine)."""
         if 0 <= row < self.list.count():
             self.list.set_current_row_visible(row)
-            self.remove_selected()
+            self.remove_selected(undoable)
 
     def clear(self) -> None:
-        for path in self._paths:
-            _discard_upload(path)
+        entries = list(enumerate(self._paths))
+        if entries:
+            self._remember_removed(entries)
         self.list.clear()
         self._paths.clear()
         self._after_change()
@@ -527,10 +760,19 @@ class ImagesPanel(QWidget):
         menu = _rounded_menu(self)
         show = menu.addAction("Auf dem Beamer zeigen")
         remove = menu.addAction("Bild entfernen")
+        row = self.list.currentRow()
+        up = menu.addAction("Nach oben")
+        up.setEnabled(row > 0)
+        down = menu.addAction("Nach unten")
+        down.setEnabled(row < self.list.count() - 1)
         menu.addSeparator()
         clear = menu.addAction("Alle Bilder entfernen")
         chosen = menu.exec(self.list.viewport().mapToGlobal(pos))
-        if chosen is show:
+        if chosen is up:
+            self.move_row(row, row - 1)
+        elif chosen is down:
+            self.move_row(row, row + 1)
+        elif chosen is show:
             self._open_current()
         elif chosen is remove:
             self.remove_selected()

@@ -21,6 +21,7 @@ APP_NAME = version_ns["APP_NAME"]
 
 datas = [
     (str(ROOT / "ui" / "assets"), "ui/assets"),
+    (str(ROOT / "server" / "remote.php"), "server"),     # für „Website aktualisieren“ (FTP-Upload in den Einstellungen)
 ]
 hiddenimports = []
 binaries = []
@@ -41,6 +42,13 @@ if importlib.util.find_spec("pywhispercpp"):         # Sprachsteuerung: Erkennun
     datas += _wd
     binaries += _wb
     hiddenimports += _wh + ["numpy", "requests", "tqdm", "platformdirs"]
+if importlib.util.find_spec("pypdfium2"):             # PDF-Seiten als Bilder; bringt die PDFium-Bibliothek mit
+    from PyInstaller.utils.hooks import collect_all
+    for pkg in ("pypdfium2", "pypdfium2_raw"):
+        _d, _b, _h = collect_all(pkg)
+        datas += _d
+        binaries += _b
+        hiddenimports += _h
 for module in ("PyATEMMax", "ATEM"):
     if importlib.util.find_spec(module):
         hiddenimports += collect_submodules(module)

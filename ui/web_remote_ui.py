@@ -8,6 +8,7 @@ Die Verbindung arbeitet in eigenen Threads. Alles, was das Programm berührt, l�
 nur dort angefasst werden). Die Aktionen rufen dieselben Funktionen auf wie die Knöpfe im Programm.
 """
 import hashlib
+from datetime import date
 import logging
 import os
 import threading
@@ -18,7 +19,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, QSize, Qt, QTime, QTimer, 
 from PyQt6.QtGui import QImageReader
 
 from paths import user_data_dir
-from services import atem, site_access, songplan, xair
+from services import atem, image_plans, media_kinds, site_access, songplan
 from services.recorder import IDLE
 from services.remote_common import RemoteError
 from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdialog)
@@ -27,6 +28,7 @@ from services.remote_relay import (  # noqa: F401  (auch für den Einstellungsdi
 from services.settings import app_settings
 from services.settings_keys import KEY_ATEM_ENABLED
 from services.web_remote_page import REQUIRED_VALUES
+from ui.images_panel import media_thumb_image
 from ui import theme
 from ui.side_panel import TAB_IMAGES
 from version import __version__
@@ -256,6 +258,15 @@ class RemoteController(QObject):
         cached = self._thumbs.get(path)
         if cached and cached[0] == stamp:
             return cached[1]
+        kind = media_kinds.kind_of(path)
+        if kind:                                            # Video/Musik: Platzhalter mit Symbol und Dateiname
+            image = media_thumb_image(kind, os.path.basename(path), THUMB_SIZE.width(), THUMB_SIZE.height())
+            buffer = QBuffer()
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            image.save(buffer, "JPEG", 82)
+            data = bytes(buffer.data())
+            self._thumbs[path] = (stamp, data)
+            return data
         reader = QImageReader(path)
         reader.setAutoTransform(True)
         size = reader.size()
@@ -275,6 +286,7 @@ class RemoteController(QObject):
         return data
 
     def upload(self, filename: str, data: bytes) -> dict:
+        day, filename = image_plans.split_name(filename)    # „@2026-12-20@film.mp4“: für diesen Termin vormerken
         folder = user_data_dir() / "web_uploads"
         folder.mkdir(parents=True, exist_ok=True)
         now = time.time()
@@ -286,6 +298,17 @@ class RemoteController(QObject):
                 pass
         target = folder / f"{uuid.uuid4().hex[:8]}_{_clean_filename(filename)}"
         target.write_bytes(data)
+
+        if day is not None:
+            def plan():
+                return self.window.image_plans.add_files(day, [str(target)])
+
+            added = self._on_gui(plan)
+            try:
+                target.unlink()                                 # die Kopie im Termin-Ordner genügt
+            except OSError:
+                pass
+            return {"added": 0, "planned": added, "failed": 0 if added else 1}
 
         def add():
             added, failed = self.window.images_panel.add_paths([str(target)])
@@ -331,7 +354,7 @@ class RemoteController(QObject):
             full = w.current_song_full
             images = sum(1 for column in range(7, 11) if full is not None and column < len(full) and full[column])
             song = {"nummer": summary.nummer, "titel": titel, "images": images,
-                    "audio": [{"available": w._audio_blob(i) is not None, "name": w.AUDIO_NAMES[i]} for i in (0, 1)]}
+                    "audio": [{"available": w._audio_blob(i) is not None, "name": w.AUDIO_NAMES[i]} for i in (0,)]}
 
         active = w.audio_stack.currentIndex() == w.AUDIO_PLAYER
         track = w.player_panel.track_name_label.text() if active else ""
@@ -356,14 +379,16 @@ class RemoteController(QObject):
                       "lines": panel.all_lines(), "seconds_left": w.pausentimer.seconds_left(),
                       "max_lines": panel.max_lines(), "max_total": panel.total_limit(), "max_chars": panel.max_chars(), "fit": panel.remote_fit()},
             "plan": {"songs": songplan.get()},
-            "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10]}
-                                 for p in paths]},
+            "images": {"items": [{"name": os.path.basename(p), "key": hashlib.sha1(p.encode("utf-8")).hexdigest()[:10],
+                                  "kind": media_kinds.kind_of(p) or "image"} for p in paths]},
+            "plans": [{"date": e["date"], "count": len(e["paths"]), "loaded": e["loaded"], "label": image_plans.label(e),
+                       "files": [os.path.basename(p) for p in e["paths"]]} for e in w.image_plans.plans],
             "gallery": ({"index": gallery.current_index, "count": gallery.image_count} if gallery is not None else None),
             "cameras": cameras,
             "atem": {"enabled": bool(settings.value(KEY_ATEM_ENABLED, False, type=bool)),
                      "channels": {kind: settings.value(key, default, type=int)
-                                  for kind, (key, default) in atem.CHANNELS.items()}},
-            "mixer": xair.state(),
+                                  for kind, (key, default) in atem.CHANNELS.items()},
+                     "names": atem.names(), "current": atem.last_channel()},
             "sync": {"enabled": w.sync.enabled(), "status": w.sync.status},
         }
 
@@ -408,7 +433,7 @@ class RemoteController(QObject):
         return {"ok": True}
 
     def _act_audio_play(self, args: dict) -> dict:
-        slot = self._number(args, "slot", 0, 1)
+        slot = self._number(args, "slot", 0, 0)
         if self.window._audio_blob(slot) is None:
             raise RemoteError("Dazu gibt es kein Audio.", 409)
         self.window._play_audio_slot(slot)
@@ -440,7 +465,7 @@ class RemoteController(QObject):
         count = self.window.images_panel.count()
         if not count:
             raise RemoteError("Es sind keine Bilder abgelegt.", 409)
-        self.window.open_gallery(self._number(args, "index", 0, count - 1))
+        self.window._open_media(self._number(args, "index", 0, count - 1))
         return {"ok": True}
 
     def _act_gallery_step(self, args: dict) -> dict:
@@ -452,6 +477,50 @@ class RemoteController(QObject):
 
     def _act_gallery_close(self, args: dict) -> dict:
         self.window.close_gallery()
+        return {"ok": True}
+
+    def _act_plans_remove(self, args: dict) -> dict:
+        day = str(args.get("date", ""))[:10]
+        if not any(e["date"] == day for e in self.window.image_plans.plans):
+            raise RemoteError("Diese Vormerkung gibt es nicht mehr.", 409)
+        self.window.image_plans.remove(day)
+        return {"ok": True}
+
+    def _plan_entry(self, args: dict) -> dict:
+        day = str(args.get("date", ""))[:10]
+        entry = image_plans.find(self.window.image_plans.plans, day)
+        if entry is None:
+            raise RemoteError("Diese Vormerkung gibt es nicht mehr.", 409)
+        return entry
+
+    def _act_plans_remove_file(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        self.window.image_plans.remove_file(entry["date"], self._number(args, "index", 0, len(entry["paths"]) - 1))
+        return {"ok": True}
+
+    def _act_plans_move_file(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        self.window.image_plans.move_file(entry["date"], self._number(args, "index", 0, len(entry["paths"]) - 1),
+                                          1 if self._number(args, "dir", -1, 1) > 0 else -1)
+        return {"ok": True}
+
+    def _act_plans_date(self, args: dict) -> dict:
+        entry = self._plan_entry(args)
+        try:
+            new_day = date.fromisoformat(str(args.get("to", ""))[:10])
+        except ValueError:
+            raise RemoteError("Das Datum ist ungültig.", 400)
+        if new_day < date.today():
+            raise RemoteError("Das Datum liegt in der Vergangenheit.", 400)
+        self.window.image_plans.reschedule(entry["date"], new_day)
+        return {"ok": True}
+
+    def _act_images_move(self, args: dict) -> dict:
+        panel = self.window.images_panel
+        count = panel.count()
+        if not count:
+            raise RemoteError("Es sind keine Bilder abgelegt.", 409)
+        panel.move_row(self._number(args, "index", 0, count - 1), self._number(args, "to", 0, count - 1))
         return {"ok": True}
 
     def _act_images_remove(self, args: dict) -> dict:
@@ -470,6 +539,8 @@ class RemoteController(QObject):
     def _act_camera_fullscreen(self, args: dict) -> dict:
         panel = self.window.camera_panel
         index = self._number(args, "index", 0, len(panel.slots) - 1)
+        if panel.slots[index].is_output:
+            raise RemoteError("Kamera 1 ist das Beamer-Bild (nur Vorschau).", 409)
         if panel.slots[index].state not in ("live", "fullscreen"):
             raise RemoteError("Diese Kamera hat kein Bild.", 409)
         panel.toggle_fullscreen(index)
@@ -479,35 +550,17 @@ class RemoteController(QObject):
         self.window.camera_panel.close_all_fullscreen()
         return {"ok": True}
 
+    def _act_atem_channel(self, args: dict) -> dict:
+        channel = self._number(args, "channel", 1, 4)
+        if not atem.switch_channel(channel):
+            raise RemoteError("Der Videomischer ist in den Einstellungen nicht eingeschaltet.", 409)
+        return {"ok": True}
+
     def _act_atem(self, args: dict) -> dict:
         kind = args.get("kind")
         if kind not in atem.CHANNELS:
             raise RemoteError("Unbekannter Kanal.", 400)
         atem.switch(kind)
-        return {"ok": True}
-
-    def _mixer(self):
-        mixer = xair.mixer()
-        if mixer is None:
-            raise RemoteError("Das Mischpult ist in den Einstellungen nicht eingeschaltet.", 409)
-        return mixer
-
-    def _act_mixer_level(self, args: dict) -> dict:
-        try:
-            self._mixer().set_level(int(args.get("channel", 0)), float(args.get("level", 0)))
-        except (TypeError, ValueError):
-            raise RemoteError("Ungültiger Kanal oder Wert.", 400)
-        return {"ok": True}
-
-    def _act_mixer_mute(self, args: dict) -> dict:
-        try:
-            self._mixer().set_mute(int(args.get("channel", 0)), bool(args.get("mute", True)))
-        except (TypeError, ValueError):
-            raise RemoteError("Ungültiger Kanal.", 400)
-        return {"ok": True}
-
-    def _act_mixer_mute_all(self, args: dict) -> dict:
-        self._mixer().mute_all()
         return {"ok": True}
 
     def _act_gong(self, args: dict) -> dict:

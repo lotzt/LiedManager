@@ -1,4 +1,5 @@
 """Klappbarer Pausentimer-Bereich: Endzeit, Start/Stopp und Ansagen-Text."""
+import json
 import math
 import re
 import sys
@@ -9,7 +10,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QTex
 
 from services import announce_dates
 from services.settings import app_settings
-from services.settings_keys import KEY_PAUSE_TEXT
+from services.settings_keys import KEY_PAUSE_TEXT, KEY_PAUSE_TODAY_MARKS
 from ui import theme as t
 from ui import widgets as w
 
@@ -192,6 +193,7 @@ class PausentimerPanel(QFrame):
         # MAX_CHARS zu kürzen schnitt längere Zeilen ab, die in das (breitere) Feld der Folie gepasst hätten.
         self.text_edit.setPlainText(saved_text)
         self._last_text = self.text_edit.toPlainText()
+        self._kept = set()                   # Zeilen, die breiter als das Feld sind, aber erhalten bleiben (nichts wird still gekürzt)
         self._apply_field_style(font.pixelSize())
         self.text_edit.textChanged.connect(self._on_text_changed)
         self._mark_extra()
@@ -236,10 +238,14 @@ class PausentimerPanel(QFrame):
             self._box_font_px = None
             self._fit_box_font()             # Feld in den Proportionen der Vorlage, Schrift im selben Maßstab
             self.text_edit.setPlaceholderText(self._placeholder(box.max_lines, ""))
+        # Zu breite Zeilen werden NICHT gekürzt und gespeichert (sonst wären sie beim Wechsel der Pausenfolie oder
+        # Jahreszeit für immer verloren): Sie bleiben im Feld, werden rot markiert und auf dem Beamer auf die Breite
+        # des Felds gekürzt (``lines()``). Mehr Zeilen als erlaubt werden wie bisher nur vorgemerkt.
         text = self.text_edit.toPlainText()
-        clamped = self._clamp(text)
-        if clamped != text:
-            self.text_edit.setPlainText(clamped)        # löst _on_text_changed aus (speichert, Beamer aktualisiert sich)
+        self._kept = {line for line in text.split("\n") if self._clip(line) != line}
+        limit = self.total_limit()
+        if len(text.split("\n")) > limit:
+            self.text_edit.setPlainText("\n".join(text.split("\n")[:limit]))
         self._last_text = self.text_edit.toPlainText()
         self._mark_extra()
 
@@ -308,7 +314,16 @@ class PausentimerPanel(QFrame):
         im Feld wartet es (``force`` ignoriert das). Gibt ``True`` zurück, wenn sich der Text geändert hat."""
         if not force and self.text_edit.hasFocus():
             return False
-        lines, changed = announce_dates.process(self.all_lines())
+        settings = app_settings()
+        try:
+            marks = json.loads(str(settings.value(KEY_PAUSE_TODAY_MARKS, "{}"))) or {}
+            marks = marks if isinstance(marks, dict) else {}
+        except ValueError:
+            marks = {}
+        before = dict(marks)
+        lines, changed = announce_dates.process(self.all_lines(), marks=marks)
+        if marks != before:
+            settings.setValue(KEY_PAUSE_TODAY_MARKS, json.dumps(marks, ensure_ascii=False))
         if not changed:
             return False
         self.text_edit.setPlainText("\n".join(lines))          # löst _on_text_changed aus: speichert, Beamer aktualisiert sich
@@ -329,20 +344,30 @@ class PausentimerPanel(QFrame):
         return line
 
     def _mark_extra(self) -> None:
-        """Vorgemerkte Zeilen (über dem Limit) grau und kursiv zeigen."""
+        """Vorgemerkte Zeilen (über dem Limit) grau und kursiv zeigen, zu breite Zeilen rot."""
         selections = []
-        block = self.text_edit.document().findBlockByNumber(self.max_lines())
+        document = self.text_edit.document()
+        block = document.findBlockByNumber(self.max_lines())
         while block.isValid():
-            cursor = QTextCursor(block)
-            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
-            fmt = QTextCharFormat()
-            fmt.setForeground(QColor(t.TEXT_MUTED))
-            fmt.setFontItalic(True)
-            sel = QTextEdit.ExtraSelection()
-            sel.cursor, sel.format = cursor, fmt
-            selections.append(sel)
+            selections.append(self._selection(block, QColor(t.TEXT_MUTED), italic=True))
+            block = block.next()
+        self._kept &= set(self.text_edit.toPlainText().split("\n"))
+        block = document.begin()
+        while block.isValid():
+            if block.blockNumber() < self.max_lines() and block.text() in self._kept:
+                selections.append(self._selection(block, QColor("#E0836A")))
             block = block.next()
         self.text_edit.setExtraSelections(selections)
+
+    def _selection(self, block, color, italic=False):
+        cursor = QTextCursor(block)
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        fmt = QTextCharFormat()
+        fmt.setForeground(color)
+        fmt.setFontItalic(italic)
+        sel = QTextEdit.ExtraSelection()
+        sel.cursor, sel.format = cursor, fmt
+        return sel
 
     def max_chars(self) -> int:
         """Zeichen je Zeile; 0 = keine feste Zahl (mit Pausenfolie entscheidet die Breite ihres Textfelds)."""
@@ -393,11 +418,11 @@ class PausentimerPanel(QFrame):
         self.chevron.setPixmap(w.themed_icon(svg, t.TEXT_MUTED, 16).pixmap(16, 16))
 
     def _clamp(self, text: str) -> str:
-        return "\n".join(self._clip(line) for line in text.split("\n")[: self.total_limit()])
+        return "\n".join(line if line in self._kept else self._clip(line) for line in text.split("\n")[: self.total_limit()])
 
     def _text_ok(self, text: str) -> bool:
         lines = text.split("\n")
-        return len(lines) <= self.total_limit() and all(self._clip(line) == line for line in lines)
+        return len(lines) <= self.total_limit() and all(line in self._kept or self._clip(line) == line for line in lines)
 
     def _on_time_changed(self, time: QTime) -> None:
         self.end_time_changed.emit(time)
@@ -405,6 +430,10 @@ class PausentimerPanel(QFrame):
     def _on_text_changed(self) -> None:
         text = self.text_edit.toPlainText()
         if self._box is not None:
+            if not self._text_ok(text) and len(text) < len(self._last_text) and \
+                    len(text.split("\n")) <= self.total_limit():
+                # Es wurde nur etwas gelöscht (z. B. in einer zu breiten Zeile): immer erlauben, die Zeile bleibt erhalten
+                self._kept |= {line for line in text.split("\n") if self._clip(line) != line}
             if not self._text_ok(text):                    # zu breit oder zu viele Zeilen: Eingabe zurücknehmen
                 cursor = self.text_edit.textCursor()
                 pos = cursor.position() - (len(text) - len(self._last_text))

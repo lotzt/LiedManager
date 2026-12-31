@@ -42,12 +42,12 @@ const UPLOAD_WAIT    = 30;         // … bei einem Bild-Upload
 const SESSION_SECONDS = 43200;     // eine Anmeldung gilt 12 Stunden
 const MAX_SESSIONS   = 20;
 const MAX_JSON       = 65536;      // größte Anfrage des Browsers (ohne Bild)
-const MAX_UPLOAD     = 8388608;    // größtes Bild vom Handy (8 MB; als Text gespeichert wird es ein Drittel größer)
+const MAX_UPLOAD     = 20971520;   // größte Datei vom Handy (20 MB; als Text gespeichert wird es ein Drittel größer)
 const MAX_APP_BODY   = 4194304;    // größte Meldung vom Programm
 const MAX_FAILURES   = 5;          // falsche PINs je Adresse, dann Sperre (30 s, verdoppelt sich bis 10 min)
 const GLOBAL_FAILURES = 50;        // falsche PINs von allen Adressen in 10 Minuten, dann 5 Minuten Pause für alle
 const INBOX_MAX_FILES = 40;        // so viele Bilder werden für das Programm vorgemerkt, solange es nicht läuft
-const INBOX_MAX_BYTES = 50331648;  // … höchstens 48 MB zusammen
+const INBOX_MAX_BYTES = 100663296; // … höchstens 96 MB zusammen
 const INBOX_KEEP     = 2592000;    // vorgemerkte Bilder werden nach 30 Tagen verworfen
 const REC_DIR        = 'aufnahmen'; // Ordner neben remote.php für die Aufnahmen aus dem Programm
 const REC_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.flac', '.ogg'];
@@ -55,7 +55,8 @@ const REC_MAX_BYTES  = 2147483648; // größte Aufnahme (2 GB)
 const REPORT_KEEP     = 2592000;    // Problemmeldungen werden nach 30 Tagen gelöscht
 const REPORT_MAX      = 200;        // … und es bleiben höchstens so viele
 const SEARCH_MAX     = 60;         // höchstens so viele Treffer (wie im Programm)
-const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
+const UPLOAD_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.pdf', '.pptx', '.ppt', '.odp', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac',
+    '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'];
 
 @ini_set('memory_limit', '256M');
 @ini_set('display_errors', '0');
@@ -66,7 +67,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1A1817">
 <title>LiedManager – Fernsteuerung</title>
 <meta name="application-name" content="LiedManager">
@@ -97,16 +98,16 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         <span class="field-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
         <input id="q" type="search" placeholder="Suche" autocomplete="off" aria-label="Lied suchen"
                title="Suche nach Liednummer (z. B. 12 oder p012), Titel oder Textstelle">
+        <button id="planBtn" class="plan-btn" type="button" title="Vorgemerkte Lieder anzeigen" aria-label="Vorgemerkte Lieder" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span id="planCount" class="count" hidden></span></button>
       </div>
       <button id="gongBtn" class="round" title="Gong abspielen" aria-label="Gong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button>
-      <button id="escBtn" class="round" title="Zurück: schließt zuerst das Beamer-Bild, dann das Kamera-Vollbild, sonst Audio und Suche (wie Esc im Programm)" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button id="settingsBtn" class="round" title="Einstellungen" aria-label="Einstellungen" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
-    <nav id="tabs" class="tabs" aria-label="Bereiche">
-      <button class="tab on" data-tab="song" title="Lied wählen, auf dem Beamer zeigen, Audio">Lied</button>
-      <button class="tab" data-tab="images" title="Bilder auf dem Beamer zeigen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="M21 16.5l-5-5-8.5 8"/></svg><span>Bilder</span><span id="imgBadge" class="badge" hidden>0</span></button>
-      <button class="tab" data-tab="camera" title="Live-Kameras, ATEM und Mischpult"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.4l1.4-2h6.4l1.4 2H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.4"/></svg><span>Kamera</span></button>
-      <button class="tab" data-tab="more" title="Vorgemerkte Lieder, Abgleich, Abmelden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Mehr</span></button>
-    </nav>
+    <div id="planDrop" class="plandrop" hidden>
+      <ol id="planList"></ol>
+      <p id="planEmpty" class="muted">Noch nichts vorgemerkt.</p>
+      <button id="planClear" class="pill" type="button" title="Alle vorgemerkten Lieder entfernen">Liste leeren</button>
+    </div>
     <div class="status">
       <select id="deviceSel" class="chip" title="Welcher Computer bedient wird" aria-label="Computer" hidden></select>
       <span id="conn" class="chip" title="Verbindung zum Programm">verbunden</span>
@@ -117,6 +118,37 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
   <p id="offlineNote" class="offlinenote" hidden>Programm aus – <b>vorgemerkte Lieder, Ansagen und Bilder</b> werden
     gespeichert und beim nächsten Start übernommen. Lieder suchen geht auch: antippen merkt sie vor. Alles andere geht
     erst, wenn das Programm läuft.</p>
+
+    <section id="settingsCard" class="card fold" hidden>
+      <div class="cardhead"><h2 class="ctitle">Einstellungen</h2></div>
+    <div id="reportsCard" class="sub" hidden>
+      <div class="caption">Gemeldete Probleme</div>
+      <div id="reportsList"></div>
+      <div class="row"><button id="reportsClearBtn" class="pill" title="Alle gemeldeten Probleme löschen">Liste leeren</button></div>
+    </div>
+    <div class="sub">
+      <div class="caption">Datenbank-Abgleich</div>
+      <p id="syncStatus" class="muted">–</p>
+      <div class="row"><button id="syncBtn" class="pill" title="Änderungen mit den anderen Geräten abgleichen">Jetzt abgleichen</button></div>
+    </div>
+    <div class="sub">
+      <div class="caption">Programm</div>
+      <p id="versionLabel" class="muted"></p>
+      <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
+    </div>
+      <div class="sub">
+        <div class="caption">Textgröße</div>
+        <div class="seg" id="sizeSeg" role="group" aria-label="Textgröße">
+          <button type="button" data-size="1" title="Normale Schrift">Normal</button>
+          <button type="button" data-size="1.12" title="Größere Schrift">Groß</button>
+          <button type="button" data-size="1.25" title="Sehr große Schrift">Sehr groß</button>
+        </div>
+      </div>
+      <div class="sub">
+        <div class="caption">Bereiche</div>
+        <div class="row"><button id="foldResetBtn" class="pill" type="button" title="Klappt alle Bereiche wieder in den Ausgangszustand">Ansicht zurücksetzen</button></div>
+      </div>
+    </section>
 
   <section id="tab-song" class="tabpage">
     <ul id="results" class="list" hidden></ul>
@@ -130,12 +162,9 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         </div>
       </div>
 
-      <div id="planTiles" class="tiles" hidden></div>
-
       <div id="audio" hidden>
         <div id="audioSelect" class="selectrow">
           <button id="a1" class="pill grow" hidden type="button">Piano</button>
-          <button id="a2" class="pill grow" hidden type="button">GL3</button>
           <span id="noAudio" class="noaudio" hidden>Keine Audiodatei vorhanden</span>
         </div>
         <div id="player" class="panel" hidden>
@@ -152,12 +181,11 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         <div class="caption">Liedbilder – antippen zum Vergrößern</div>
         <div id="songThumbs" class="thumbs songthumbs"></div>
       </div>
-
     </div>
 
-    <div class="card">
-      <div class="caption">Aufnahme</div>
-<div id="recPanel" class="panel">
+    <section id="recFold" class="card">
+      <div class="cardhead"><h2 class="ctitle">Aufnahme</h2></div>
+      <div id="recPanel" class="panel">
         <button id="recBtn" class="round" title="Aufnahme starten" aria-label="Aufnahme"><span id="recDot" class="recdot"></span></button>
         <div class="grow recmid">
           <input id="preacher" class="small" type="text" maxlength="80" placeholder="Prediger" aria-label="Prediger"
@@ -166,7 +194,7 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
         </div>
         <button id="saveBtn" class="icon" title="Aufnahme speichern" aria-label="Aufnahme speichern" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       </div>
-    </div>
+    </section>
     <div class="card nopad">
     <section id="pausePanel" class="pause">
       <div class="pauseHead">
@@ -181,95 +209,51 @@ const PAGE_HTML = <<<'LM_PAGE_HTML'
       <p id="pauseOffline" class="muted" hidden></p>
     </section>
     </div>
-  </section>
-
-  <section id="tab-camera" class="tabpage" hidden>
-    <div id="cams" class="card">
-      <div class="caption">Kameras</div>
-      <div id="camList"></div>
-      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
-    </div>
-    <div id="atemCard" class="card" hidden>
-      <div class="caption">ATEM-Mischer schalten</div>
-      <div class="row">
-        <button class="pill" data-atem="presentation" title="Auf den Präsentationskanal schalten">Präsentation</button>
-        <button class="pill" data-atem="camera" title="Auf den Kamerakanal schalten">Kamera</button>
-        <button class="pill" data-atem="default" title="Auf den Standardkanal schalten">Standard</button>
+    <section id="galleryCard" class="card">
+      <div class="cardhead">
+        <h2 class="ctitle">Medien</h2>
+        <span id="imgBadge" class="badge" hidden>0</span>
+        <button id="ablageToggle" class="chev" type="button" title="Ablage ein- oder ausklappen: Bilder, PDFs, Musik und Videos hinzufügen" aria-label="Ablage ein- oder ausklappen" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
-    </div>
-    <div id="mixerCard" class="card" hidden>
-      <div class="caption">Mischpult (X AIR) <span id="mixerState" class="chip" title="Verbindung zum Mischpult">…</span></div>
-      <p id="mixerOff" class="muted" hidden>Das Mischpult ist aus. Einschalten: LiedManager → Einstellungen → Mischpult → „Behringer X AIR“ (IP-Adresse eintragen).</p>
-      <div id="mixerList"></div>
-      <button id="mixerMuteAll" type="button" class="pill" title="Alle acht Kanäle stummschalten">Alles stumm</button>
-    </div>
-  </section>
-
-  <section id="tab-images" class="tabpage" hidden>
-    <div class="card">
-      <div class="caption">Beamer-Galerie</div>
       <div id="galleryInfo" class="muted">Keine Bilder</div>
-      <div class="row">
-        <button id="prevBtn" class="pill" title="Vorheriges Bild"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Zurück</span></button>
-        <button id="nextBtn" class="pill" title="Nächstes Bild"><span>Weiter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        <button id="galleryCloseBtn" class="pill" title="Galerie auf dem Beamer schließen">Schließen</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="caption">Abgelegte Bilder – antippen zeigt auf dem Beamer</div>
       <div id="thumbs" class="thumbs"></div>
-      <p id="noImages" class="muted">Noch keine Bilder. Lade welche vom Handy hoch.</p>
+      <p id="noImages" class="muted" hidden>Noch keine Bilder – unten in der Ablage hinzufügen.</p>
+      <div id="ablage" hidden>
+      <div id="dateList" class="datelist" hidden></div>
       <p id="queueNote" class="muted" hidden></p>
       <div id="queueThumbs" class="thumbs queued" hidden></div>
       <div class="row">
-        <label class="pill filebtn" title="Bilder von diesem Gerät hinzufügen">Bilder hochladen
-          <input id="upload" type="file" accept="image/*" multiple hidden>
+        <label class="pill filebtn" title="Bilder, PDFs, PowerPoint, Musik oder Videos von diesem Gerät hinzufügen (bis 20 MB je Datei)">Hinzufügen
+          <input id="upload" type="file" accept=".aac,.avi,.bmp,.flac,.gif,.heic,.heif,.jpeg,.jpg,.key,.m4a,.m4v,.mkv,.mov,.mp3,.mp4,.odp,.ogg,.opus,.pdf,.png,.potx,.pps,.ppsm,.ppsx,.ppt,.pptm,.pptx,.tif,.tiff,.wav,.webm,.webp" multiple hidden>
+        </label>
+        <label class="datefield" title="Leer: sofort in die Ablage. Mit Datum: für diesen Termin vormerken – kommt am Tag selbst in die Ablage und wird danach gelöscht">
+          <span>Für Termin</span> <input id="uploadDate" type="date">
         </label>
         <button id="clearBtn" class="pill" title="Alle abgelegten Bilder entfernen">Alle entfernen</button>
       </div>
       <div class="row" id="queueRow" hidden>
         <button id="queueClearBtn" class="pill" title="Vorgemerkte Bilder auf dem Server verwerfen">Vorgemerkte verwerfen</button>
       </div>
-    </div>
-  </section>
-
-  <section id="tab-more" class="tabpage" hidden>
-    <div class="card nopad">
-    <section id="planPanel" class="pause closed">
-      <div class="pauseHead">
-        <button id="planTitle" class="ptitle" type="button" title="Klicken: Liste ein- oder ausklappen">Vorgemerkte Lieder</button>
-        <span id="planCount" class="chip" hidden></span>
-        <button id="planChevron" class="chev" type="button" title="Liste ein- oder ausklappen" aria-label="Vorgemerkte Lieder ein- oder ausklappen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
-      <textarea id="planLines" class="plan" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" hidden
-                placeholder="Liednummern, eine pro Zeile – z. B. p012" aria-label="Vorgemerkte Lieder"
-                title="Liednummern, eine pro Zeile – ein einzelner Buchstabe zeigt alle Nummern damit"></textarea>
-      <ul id="planSuggest" class="list suggest" hidden></ul>
-      <ol id="planList" class="planlist" hidden></ol>
-      <p id="planHint" class="muted" hidden>Die Nummern kommen im Programm nacheinander in die Suchzeile. Ein Lied fällt
-        erst aus der Liste, wenn es auf dem Beamer war – Nachschauen zählt nicht. Ein einzelner Buchstabe (z. B. „p“)
-        zeigt alle Nummern damit zur Auswahl.</p>
     </section>
+    <section id="camFold" class="card">
+      <div class="cardhead"><h2 class="ctitle">Kamera</h2></div>
+    <div id="cams">
+      <div id="camList"></div>
+      <div class="row"><button id="camCloseBtn" class="pill" title="Alle Kamera-Vollbilder schließen">Kamera-Vollbild schließen</button></div>
     </div>
-    <div id="reportsCard" class="card" hidden>
-      <div class="caption">Gemeldete Probleme</div>
-      <div id="reportsList"></div>
-      <div class="row"><button id="reportsClearBtn" class="pill" title="Alle gemeldeten Probleme löschen">Liste leeren</button></div>
+    <div id="atemCard" hidden>
+      <div id="atemBtns" class="atem4"></div>
     </div>
-    <div class="card">
-      <div class="caption">Datenbank-Abgleich</div>
-      <p id="syncStatus" class="muted">–</p>
-      <div class="row"><button id="syncBtn" class="pill" title="Änderungen mit den anderen Geräten abgleichen">Jetzt abgleichen</button></div>
-    </div>
-    <div class="card">
-      <div class="caption">Programm</div>
-      <p id="versionLabel" class="muted"></p>
-      <div class="row"><button id="logoutBtn" class="pill" title="Auf diesem Gerät abmelden">Abmelden</button></div>
-    </div>
+    </section>
   </section>
 </div>
 
-<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><button id="viewerClose" class="round" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<nav id="dock" class="dock" hidden aria-label="Schnellzugriff">
+  <button id="dockClose" class="dockbtn" type="button" title="Schließt alles, was auf dem Beamer zu sehen ist (Lied, Bilder, Kamera)"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>Beamer leer</button>
+</nav>
+
+<div id="viewer" class="viewer" hidden role="dialog" aria-label="Bild ansehen"><img alt=""><div id="viewerStack" class="vstack"></div><button id="viewerClose" class="round" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="__SELF__?asset=js"></script>
 </body>
@@ -424,9 +408,10 @@ select.chip { appearance: none; -webkit-appearance: none; cursor: pointer; font-
 /* Programm aus: bedienbar bleiben nur Liedsuche, vorgemerkte Lieder, Ansagen und Bilder hochladen */
 .offlinenote { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--rec); border-radius: 12px;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.4; }
-body.offline #gongBtn, body.offline #escBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
-body.offline #pauseBtn, body.offline #tab-camera, body.offline #tab-images .card:first-child,
+body.offline #gongBtn, body.offline #songArea, body.offline #recPanel, body.offline #endTime,
+body.offline #pauseBtn, body.offline #camFold, body.offline #recFold,
 body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none; }
+body.offline .dockbtn { opacity: .4; pointer-events: none; }   /* nur die Knöpfe dimmen: die Leiste bleibt deckend */
 .chip.live { color: var(--accent-light); border-color: var(--accent-border); }
 
 /* Lied */
@@ -452,6 +437,7 @@ body.offline #thumbs, body.offline #clearBtn { opacity: .4; pointer-events: none
 .list .muted { padding: 8px 10px; margin: 0; }
 .searching #songArea { display: none; }
 .track { color: var(--track-name); font-size: var(--fs-small); font-weight: 500; margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select { font-size: 16px; }
 input[type=range] {
   -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 20px; margin: 0; padding: 0; border: 0;
   background: transparent; cursor: pointer; --p: 0%;
@@ -467,12 +453,8 @@ input[type=range]::-webkit-slider-thumb {
 }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 6px; border: 0; background: var(--accent-light); }
 
-#mixerMuteAll { margin-top: 14px; width: 100%; justify-content: center; border-color: #C0504D; color: #F0B8B6; }
 #reportsList details { margin: 8px 0; }
 #reportsList pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
-.mixrow { display: grid; grid-template-columns: 44% 1fr 52px; gap: 10px; align-items: center; margin: 10px 0 0; }
-.mixrow .pill { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mixrow .pill.muted { border-color: #C0504D; color: #F0B8B6; background: rgba(192,80,77,.16); }
 .mixdb { text-align: right; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Aufnahme */
@@ -539,8 +521,109 @@ input.timeedit { width: 84px; flex: none; text-align: center; padding: 0 8px; fo
 .cam .name { font-weight: 500; }
 .viewer { position: fixed; inset: 0; z-index: 30; background: rgba(10,8,7,.97); display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer.stack > img { display: none; }
+.viewer:not(.stack) .vstack { display: none; }
+.vstack { overflow: auto; width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 8px 28px; }
+.vstack img { max-width: 100%; max-height: none; height: auto; background: #fff; border-radius: 8px; }
 .viewer .round { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
 .thumbs.queued .thumb img, .songthumbs .thumb img { cursor: zoom-in; }
+.datefield { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); }
+.datefield input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; font: inherit; }
+.planlist { margin: 10px 0; }
+.planrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
+.sb { min-width: 32px; height: 32px; border-radius: 16px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; line-height: 1; padding: 0 8px; }
+.queued { display: block; }
+.qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 6px; font-size: var(--fs-small); }
+.qhead strong { flex: 1 1 auto; }
+.qhead input { background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; width: auto; }
+.fold { padding: 0; }
+.fold > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--label); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.fold[open] > summary::after { transform: rotate(-135deg); }
+.fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.fold > :last-child { margin-bottom: 16px; }
+.fold .sub + .sub { margin-top: 14px; }
+.fold .sub, .fold #cams, .fold #atemCard { margin-top: 10px; }
+#settingsCard { margin: 0 0 14px; }
+.fold #thumbs { margin-top: 10px; }
+.row.oneline { flex-wrap: nowrap; }
+.row.oneline .pill { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.ctitle { margin: 0; font-size: var(--fs); font-weight: 500; color: var(--text); flex: 1; }
+.cardhead { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; min-height: 28px; }
+#galleryCard .cardhead { margin-bottom: 8px; }
+#galleryInfo { margin: 0 0 12px; font-size: var(--fs-small); cursor: pointer; }
+#thumbs { margin-bottom: 4px; }
+#ablage { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+#ablage .row { margin-top: 12px; }
+#ablageToggle { padding: 8px; margin: -8px -8px -8px 0; }
+#ablageToggle.open svg { transform: rotate(180deg); }
+#recFold .panel { border: 0; background: none; padding: 0; min-height: 0; }
+#camFold #cams { margin: 0; }
+#camFold #atemCard { margin: 18px 0 0; }
+#camFold #camList:not(:empty) { margin-bottom: 4px; }
+#camFold .caption { margin-bottom: 10px; }
+#camFold #camList:empty + .row, #camFold #camList:empty { display: none; }
+.thumb { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .12s, border-color .12s; }
+.thumb.dragging { z-index: 3; opacity: .85; transform: scale(1.05); box-shadow: 0 10px 24px rgba(0,0,0,.5); transition: none; }
+.thumb.over { border-color: var(--accent); background: var(--accent-tint); }
+.plan-btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 20px; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 19px; padding: 0; }
+.plan-btn svg { width: 20px; height: 20px; }
+.plan-btn.has, .plan-btn.on { color: var(--accent-light); }
+.plan-btn.on { background: var(--accent-tint); }
+.plan-btn .count { position: absolute; right: 1px; bottom: 2px; min-width: 17px; height: 17px; border-radius: 9px; padding: 0 4px; background: var(--accent); color: #1A1210; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+#q { padding-right: 52px; }
+.plandrop { margin-top: 10px; padding: 8px 12px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--panel-radius); max-height: 58vh; overflow-y: auto; }
+#planList { list-style: none; margin: 0; padding: 0; }
+#planList li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+#planList li:last-child { border-bottom: 0; }
+.planpick { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 14px; text-align: left; background: none; border: 0; color: var(--text); padding: 12px 4px; font-size: var(--fs); }
+.planpick .no { font-family: var(--serif); color: var(--accent-light); min-width: 54px; font-size: calc(var(--fs) * 1.1); }
+.planpick .ti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#planList li.missing .ti { color: #E0806A; }
+#planEmpty { margin: 8px 4px 4px; }
+#planClear { margin-top: 10px; width: 100%; justify-content: center; }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1 1 0; height: 38px; border-radius: 19px; border: 1px solid var(--border); background: none; color: var(--text-2); font-size: var(--fs-small); padding: 0 6px; }
+.seg button.on { border-color: var(--accent); color: var(--accent-light); background: var(--accent-tint); }
+#app { padding-bottom: 104px; }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--accent-border); }
+.dock[hidden] { display: none; }
+.dockbtn { flex: 1 1 0; min-height: 54px; border-radius: 27px; border: 1px solid var(--accent-border); background: var(--panel); color: var(--pill-text);
+  font-size: var(--fs); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dockbtn:active { background: var(--pressed); }
+.dockbtn .di { display: flex; width: 22px; height: 22px; }
+.dockbtn .di svg { width: 22px; height: 22px; }
+.atem4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.atem4 button { min-height: 64px; border-radius: 14px; border: 1px solid var(--accent-border); background: var(--panel); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
+.atem4 button b { font-size: 22px; font-weight: 500; }
+.atem4 button span { font-size: 11px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
+.atem4 button.live { border: 2px solid #6fcf8f; background: rgba(111,207,143,.12); }
+.ptitle2 { flex: 1; font-size: var(--fs-body, 16px); color: var(--text); }
+#pauseQuick .pauseHead { display: flex; align-items: center; gap: 10px; }
+#pauseBtn2 .i-pause { display: none; }
+#pauseBtn2.running .i-play { display: none; }
+#pauseBtn2.running .i-pause { display: flex; }
+#pauseBtn2 span { display: flex; }
+body.offline #pauseQuick { opacity: .4; pointer-events: none; }
+.datelist { margin: 10px 0; display: grid; gap: 10px; }
+.plancard { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+.planhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); }
+.planhead strong { flex: 1 1 100%; }
+.planhead input { flex: 1; min-width: 0; background: var(--surface, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; height: 36px; }
+.planfiles { margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fs-small); }
+.planfiles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border); }
+.planfiles .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.planfiles .ft { display: flex; gap: 4px; flex: none; }
+.planrow .del2 { width: 30px; height: 30px; border-radius: 15px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 18px; }
+.thumb .kind { position: absolute; left: 6px; top: 5px; font-size: 11px; color: var(--text); background: rgba(26,24,23,.78); border-radius: 8px; padding: 1px 7px; }
+.thumb .mv { position: absolute; bottom: 4px; width: 30px; height: 26px; padding: 0; font-size: 20px; line-height: 22px; color: var(--text); background: rgba(26,24,23,.82); border: 1px solid var(--border); border-radius: 13px; }
+.thumb .mv.back { right: 38px; }
+.thumb .mv.fwd { right: 6px; }
+.thumb .mv:hover { border-color: var(--accent); }
+.thumb .mediaTxt { display: flex; align-items: center; justify-content: center; height: 100%; padding: 6px; font-size: 12px; text-align: center; word-break: break-all; color: var(--muted); }
 .songthumbs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .toast {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -585,6 +668,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   var state = null;
   var thumbKeys = '';
   var thumbUrls = [];
+  var planSig = '';
   var songImgKey = '';
   var songImgUrls = [];
   var searchTimer = null;
@@ -672,6 +756,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     clearInterval(pollTimer);
     pollTimer = null;
     $('app').hidden = true;
+    $('dock').hidden = true;
     $('login').hidden = false;
     $('pin').value = '';
     $('pin').focus();
@@ -704,6 +789,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   function showApp() {
     $('login').hidden = true;
     $('app').hidden = false;
+    $('dock').hidden = false;
     refreshDevices();
     setInterval(function () { if (!document.hidden) { refreshDevices(); } }, 15000);   // neue oder ausgeschaltete Computer nachführen
     refresh();
@@ -733,7 +819,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       if (!reportsLoaded) { reportsLoaded = true; refreshReports(); }
     }).catch(function (err) {
       var offline = err.status === undefined || err.status === 503 || err.status === 504;
-      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); }
+      if (offline && err.message !== 'Bitte anmelden.') { setConn(false); refreshQueue(); loadOfflinePause(); loadOfflinePlan(); loadOfflinePlans(); }
     });
   }
   /* Bilder, die hochgeladen wurden, während das Programm nicht lief, warten auf dem Server */
@@ -782,6 +868,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   }
   var queueSig = '', queueUrls = [];
+  function queueParts(name) {
+    var m = /^@(\d{4}-\d{2}-\d{2})@(.*)$/.exec(name);
+    return m ? { day: m[1], plain: m[2] } : { day: '', plain: name };
+  }
+  function dayLabel(iso) {
+    var d = new Date(iso + 'T12:00:00');
+    return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+  }
   function renderQueue(items) {
     var sig = JSON.stringify(items || []);
     if (sig === queueSig) { return; }
@@ -791,23 +885,56 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     var box = $('queueThumbs');
     box.textContent = '';
     box.hidden = !(items && items.length);
+    var groups = {};
     (items || []).forEach(function (it) {
-      var tile = el('div', 'thumb');
-      tile.title = it.name + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
-      var img = el('img');
-      img.alt = it.name;
-      tile.appendChild(img);
-      var del = el('button', 'del', '×');
-      del.type = 'button';
-      del.title = 'Dieses Bild nicht mehr vormerken';
-      del.dataset.qdel = String(it.id);
-      tile.appendChild(del);
-      box.appendChild(tile);
-      request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
-        var url = URL.createObjectURL(blob);
-        queueUrls.push(url);
-        img.src = url;
-      }).catch(function () {});
+      var day = queueParts(it.name).day;
+      (groups[day] = groups[day] || []).push(it);
+    });
+    Object.keys(groups).sort().forEach(function (day) {     // „sofort“ (leer) zuerst, dann nach Datum
+      var group = groups[day];
+      var head = el('div', 'qhead');
+      head.appendChild(el('strong', '', day ? 'Für ' + dayLabel(day) : 'Sofort in die Ablage'));
+      head.appendChild(el('span', 'muted', group.length + (group.length === 1 ? ' Datei' : ' Dateien')));
+      var date = el('input');
+      date.type = 'date';
+      date.value = day;
+      date.title = day ? 'Termin dieser Dateien ändern (leeren: sofort in die Ablage)' : 'Diesen Dateien einen Termin geben';
+      date.dataset.qdate = day;
+      head.appendChild(date);
+      box.appendChild(head);
+      var grid = el('div', 'thumbs');
+      group.forEach(function (it, i) {
+        var plain = queueParts(it.name).plain;
+        var tile = el('div', 'thumb');
+        tile.title = plain + ' – vorgemerkt, kommt beim nächsten Programmstart. Antippen zeigt das Bild groß auf dem Handy';
+        var img = el('img');
+        img.alt = plain;
+        var isMedia = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|mov|m4v|webm|mkv|avi|pdf|pptx|ppt|odp)$/i.test(plain);
+        tile.appendChild(isMedia ? el('div', 'mediaTxt', plain) : img);
+        var del = el('button', 'del', '×');
+        del.type = 'button';
+        del.title = 'Dieses Bild nicht mehr vormerken';
+        del.dataset.qdel = String(it.id);
+        tile.appendChild(del);
+        tile.appendChild(el('span', 'no', String(i + 1)));
+        [-1, 1].forEach(function (dir) {
+          if ((dir < 0 && i === 0) || (dir > 0 && i === group.length - 1)) { return; }
+          var mv = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+          mv.type = 'button';
+          mv.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+          mv.dataset.qmv = String(it.id);
+          mv.dataset.dir = String(dir);
+          tile.appendChild(mv);
+        });
+        grid.appendChild(tile);
+        if (isMedia) { return; }
+        request('GET', '/api/inbox_img/' + it.id).then(function (blob) {
+          var url = URL.createObjectURL(blob);
+          queueUrls.push(url);
+          img.src = url;
+        }).catch(function () {});
+      });
+      box.appendChild(grid);
     });
   }
   function refreshQueue() {
@@ -849,7 +976,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     head.textContent = '';
     head.appendChild(el('span', 'no', String(song.nummer)));
     if (song.titel) { head.appendChild(document.createTextNode(song.titel)); }
-    markTiles(song.nummer);
     var any = false;
     [0, 1].forEach(function (i) {
       var btn = $('a' + (i + 1));
@@ -918,19 +1044,77 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     chip.textContent = (running ? 'Aufnahme ' : 'Pause ') + mmss(rec.seconds);
   }
 
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function smallBtn(text, title, data) {
+    var b = el('button', 'sb', text);
+    b.type = 'button';
+    b.title = title;
+    Object.keys(data).forEach(function (k) { b.dataset[k] = data[k]; });
+    return b;
+  }
+  function renderPlans(plans, stale) {
+    var sig = JSON.stringify(plans || []) + (stale ? 'x' : '');
+    if (sig === planSig) { return; }
+    planSig = sig;
+    var box = $('dateList');
+    box.textContent = '';
+    box.hidden = !(plans && plans.length);
+    if (!plans || !plans.length) { return; }
+    box.appendChild(el('div', 'caption', stale ? 'Geplante Termine (Stand vom letzten Programmstart – Bearbeiten geht nur bei laufendem Programm)' : 'Geplante Termine'));
+    plans.forEach(function (p) {
+      var card = el('div', 'plancard');
+      var head = el('div', 'planhead');
+      head.appendChild(el('strong', '', p.label + (p.loaded ? ' · geladen' : '')));
+      if (!stale) {
+        var date = el('input');
+        date.type = 'date';
+        date.value = p.date;
+        date.min = todayIso();
+        date.title = 'Termin auf ein anderes Datum legen';
+        date.dataset.planDate = p.date;
+        head.appendChild(date);
+        head.appendChild(smallBtn('×', 'Termin samt Dateien löschen', { plan: p.date }));
+      }
+      card.appendChild(head);
+      var list = el('ol', 'planfiles');
+      (p.files || []).forEach(function (name, i) {
+        var li = el('li');
+        li.appendChild(el('span', 'fn', name));
+        if (!stale) {
+          var tools = el('span', 'ft');
+          tools.appendChild(smallBtn('‹', 'Eine Stelle nach vorn', { pf: p.date, i: String(i), dir: '-1' }));
+          tools.appendChild(smallBtn('›', 'Eine Stelle nach hinten', { pf: p.date, i: String(i), dir: '1' }));
+          tools.appendChild(smallBtn('×', 'Datei entfernen', { pfdel: p.date, i: String(i) }));
+          li.appendChild(tools);
+        }
+        list.appendChild(li);
+      });
+      card.appendChild(list);
+      box.appendChild(card);
+    });
+  }
+  function mvButton(i, dir) {
+    var b = el('button', 'mv ' + (dir < 0 ? 'back' : 'fwd'), dir < 0 ? '‹' : '›');
+    b.type = 'button';
+    b.title = dir < 0 ? 'Eine Stelle nach vorn' : 'Eine Stelle nach hinten';
+    b.dataset.mv = String(i);
+    b.dataset.dir = String(dir);
+    return b;
+  }
   function renderImages(s) {
+    renderPlans(s.plans);
     var items = s.images.items;
     var keys = items.map(function (it) { return it.key; }).join(',');
-    $('noImages').hidden = items.length > 0;
+    $('noImages').hidden = items.length > 0 || $('ablage').hidden;
     $('imgBadge').hidden = items.length === 0;
     $('imgBadge').textContent = String(items.length);
     $('clearBtn').disabled = items.length === 0;
     var g = s.gallery;
     $('galleryInfo').textContent = g ? ('Bild ' + (g.index + 1) + ' von ' + g.count + ' auf dem Beamer')
-      : (items.length ? items.length + (items.length === 1 ? ' Bild' : ' Bilder') + ' abgelegt – Galerie ist nicht offen' : 'Keine Bilder');
-    $('prevBtn').disabled = !g || g.index <= 0;
-    $('nextBtn').disabled = !g || g.index >= g.count - 1;
-    $('galleryCloseBtn').disabled = !g;
+      : (items.length ? items.length + (items.length === 1 ? ' Bild' : ' Bilder') + ' abgelegt – antippen zeigt auf dem Beamer' : 'Keine Bilder');
     if (keys !== thumbKeys) {
       thumbKeys = keys;
       thumbUrls.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -940,7 +1124,7 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       items.forEach(function (it, i) {
         var tile = el('button', 'thumb');
         tile.type = 'button';
-        tile.title = it.name + ' – auf dem Beamer zeigen';
+        tile.title = it.name + ' – antippen zeigt auf dem Beamer, halten und ziehen ändert die Reihenfolge';
         tile.dataset.index = String(i);
         var img = el('img');
         img.alt = it.name;
@@ -951,6 +1135,9 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         del.title = 'Dieses Bild entfernen';
         del.dataset.del = String(i);
         tile.appendChild(del);
+        if (it.kind && it.kind !== 'image') {
+          tile.appendChild(el('span', 'kind', it.kind === 'video' ? 'Video' : 'Musik'));
+        }
         box.appendChild(tile);
         request('GET', '/api/thumb/' + i).then(function (blob) {
           var url = URL.createObjectURL(blob);
@@ -986,101 +1173,24 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }
     $('camCloseBtn').disabled = !s.cameras.some(function (c) { return c.fullscreen; });
     $('atemCard').hidden = !s.atem.enabled;
-    renderMixer(s.mixer);
-    if (s.atem.channels) {
-      var names = { presentation: 'Präsentation', camera: 'Kamera', default: 'Standard' };
-      Array.prototype.forEach.call(document.querySelectorAll('button[data-atem]'), function (b) {
-        var no = s.atem.channels[b.dataset.atem];
-        b.textContent = names[b.dataset.atem] + (no ? ' (Eingang ' + no + ')' : '');
-      });
+    renderAtem(s.atem);
+  }
+  function renderAtem(a) {
+    var box = $('atemBtns');
+    var sig = JSON.stringify([a.names, a.current]);
+    if (box.dataset.sig === sig) { return; }
+    box.dataset.sig = sig;
+    box.textContent = '';
+    for (var n = 1; n <= 4; n++) {
+      var b = el('button', a.current === n ? 'live' : '', '');
+      b.type = 'button';
+      b.dataset.ch = String(n);
+      b.appendChild(el('b', '', String(n)));
+      b.appendChild(el('span', '', (a.names && a.names[n - 1]) || ''));
+      b.title = 'Videomischer auf Eingang ' + n + ' schalten';
+      box.appendChild(b);
     }
   }
-
-  /* ---------------- Mischpult (X AIR) ---------------- */
-  var mixDrag = {};                       // Kanal -> Zeitpunkt, bis zu dem der Regler nicht überschrieben wird
-  var mixMute = {};
-  function faderDb(level) {
-    if (level <= 0) { return '−∞'; }
-    var db = level >= 0.5 ? level * 40 - 30 : level >= 0.25 ? level * 80 - 50 : level >= 0.0625 ? level * 160 - 70 : level * 480 - 90;
-    return (db > 0 ? '+' : db < 0 ? '−' : '') + Math.abs(db).toFixed(1);
-  }
-  function renderMixer(mx) {
-    var card = $('mixerCard');
-    card.hidden = !mx;
-    if (card.hidden) { return; }
-    var chip = $('mixerState');
-    var off = !mx.enabled;
-    $('mixerOff').hidden = !off;
-    $('mixerList').hidden = off;
-    $('mixerMuteAll').hidden = off;
-    chip.textContent = off ? 'aus' : mx.connected ? 'verbunden' : 'nicht erreichbar';
-    if (off) { return; }
-    var list = $('mixerList');
-    var channels = mx.channels || [];
-    if (list.children.length !== channels.length) {
-      list.textContent = '';
-      channels.forEach(function (ch) {
-        var row = el('div', 'mixrow');
-        row.dataset.ch = String(ch.n);
-        var mute = el('button', 'pill', '');
-        mute.type = 'button';
-        mute.dataset.mute = String(ch.n);
-        mute.title = 'Kanal stummschalten / wieder einschalten';
-        var fader = el('input', '');
-        fader.type = 'range'; fader.min = '0'; fader.max = '1'; fader.step = '0.005'; fader.value = '0';
-        fader.dataset.fader = String(ch.n);
-        fader.title = 'Lauter / leiser';
-        fader.setAttribute('aria-label', 'Lautstärke Kanal ' + ch.n);
-        var db = el('span', 'mixdb', '');
-        row.appendChild(mute); row.appendChild(fader); row.appendChild(db);
-        list.appendChild(row);
-      });
-    }
-    channels.forEach(function (ch, i) {
-      var row = list.children[i];
-      var mute = row.children[0], fader = row.children[1], db = row.children[2];
-      mixMute[ch.n] = !!ch.mute;
-      mute.textContent = ch.n + (ch.name ? ' ' + ch.name : '');
-      mute.classList.toggle('muted', !!ch.mute);
-      if (ch.level !== null && ch.level !== undefined && !(mixDrag[ch.n] > Date.now())) {
-        fader.value = String(ch.level);
-        fader.style.setProperty('--p', (ch.level * 100) + '%');
-        db.textContent = faderDb(ch.level);
-      }
-    });
-  }
-  function bindMixer() {
-    var list = $('mixerList');
-    list.addEventListener('input', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 2500;
-      f.style.setProperty('--p', (Number(f.value) * 100) + '%');
-      f.parentNode.children[2].textContent = faderDb(Number(f.value));
-    });
-    list.addEventListener('change', function (e) {
-      var f = e.target.closest('input[data-fader]');
-      if (!f) { return; }
-      mixDrag[f.dataset.fader] = Date.now() + 1500;
-      actQuiet('mixer_level', { channel: Number(f.dataset.fader), level: Number(f.value) });
-    });
-    list.addEventListener('click', function (e) {
-      var b = e.target.closest('button[data-mute]');
-      if (!b) { return; }
-      var n = Number(b.dataset.mute);
-      var next = !mixMute[n];
-      mixMute[n] = next;
-      b.classList.toggle('muted', next);
-      actQuiet('mixer_mute', { channel: n, mute: next });
-    });
-  }
-  bindMixer();
-  $('mixerMuteAll').addEventListener('click', function () {
-    Array.prototype.forEach.call(document.querySelectorAll('#mixerList button[data-mute]'), function (b) {
-      mixMute[Number(b.dataset.mute)] = true; b.classList.add('muted');
-    });
-    actQuiet('mixer_mute_all', {});
-  });
 
   var pauseOpen = false;
   var maxLines = 11, maxTotal = 51, maxChars = 50, pauseFit = null;
@@ -1159,85 +1269,59 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     box.classList.add('full');
     setTimeout(function () { box.classList.remove('full'); }, 400);
   }
-  /* ---------------- Vorgemerkte Lieder ---------------- */
-  var planOpen = false, offlinePlanAt = 0;
+  /* ---------------- Vorgemerkte Lieder: Liste klappt aus der Suchleiste auf ---------------- */
+  var planOpen = false, offlinePlanAt = 0, planSongsList = [], planTitlesSig = null, planTitlesSeq = 0, planHold = 0;
+  function planSongs() { return planSongsList.slice(); }
   function setPlanOpen(open) {
     planOpen = open;
-    $('planLines').hidden = !open;
-    $('planHint').hidden = !open;
-    $('planChevron').classList.toggle('open', open);
-    if (!open) { hidePlanSuggest(); }
-    $('planPanel').classList.toggle('closed', !open);
-  }
-  function planSongs() {
-    return $('planLines').value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+    $('planDrop').hidden = !open;
+    $('planBtn').classList.toggle('on', open);
+    $('planBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   function renderPlan(p) {
-    var songs = (p && p.songs) || [];
-    if (document.activeElement !== $('planLines') && !$('planLines').dataset.dirty) { $('planLines').value = songs.join('\n'); }
+    if (Date.now() < planHold) { return; }          // eigene Änderung ist unterwegs: nicht mit altem Stand überschreiben
+    planSongsList = ((p && p.songs) || []).slice();
+    drawPlan();
+  }
+  function drawPlan() {
+    var songs = planSongsList;
     $('planCount').textContent = songs.length;
     $('planCount').hidden = songs.length === 0;
+    $('planBtn').classList.toggle('has', songs.length > 0);
+    $('planClear').hidden = songs.length === 0;
+    $('planEmpty').hidden = songs.length > 0;
     loadPlanTitles(songs);
   }
-  /* Die nächsten drei vorgemerkten Lieder als große Kacheln: Antippen wählt das Lied im Programm */
-  var TILES = 3;
-  function renderTiles(songs, titles) {
-    var box = $('planTiles');
+  function drawPlanList(songs, titles) {
+    var box = $('planList');
     box.textContent = '';
-    box.hidden = songs.length === 0;
-    if (!songs.length) { return; }
-    box.appendChild(el('div', 'caption', 'Als Nächstes'));
-    songs.slice(0, TILES).forEach(function (number, i) {
+    songs.forEach(function (number, i) {
       var hit = titles ? titles[i] : null;
-      var tile = el('button', 'tile' + (titles && !hit ? ' missing' : ''));
-      tile.type = 'button';
-      tile.dataset.number = String(hit ? hit.nummer : number);
-      tile.dataset.query = String(number);
-      tile.appendChild(el('span', 'no', hit ? String(hit.nummer) : String(number)));
-      tile.appendChild(el('span', 'ti', hit ? hit.titel : (titles ? 'nicht gefunden' : '')));
-      box.appendChild(tile);
-    });
-    if (songs.length > TILES) { box.appendChild(el('p', 'muted', '+ ' + (songs.length - TILES) + ' weitere unter „Mehr“')); }
-    markTiles(state && state.song ? state.song.nummer : '');
-  }
-  function markTiles(number) {
-    Array.prototype.forEach.call(document.querySelectorAll('#planTiles .tile'), function (t) {
-      t.classList.toggle('on', number !== '' && t.dataset.number === String(number));
+      var item = el('li', titles && !hit ? 'missing' : '');
+      var pick = el('button', 'planpick');
+      pick.type = 'button';
+      pick.dataset.query = String(number);
+      pick.appendChild(el('span', 'no', hit ? String(hit.nummer) : String(number)));
+      pick.appendChild(el('span', 'ti', hit ? hit.titel : (titles ? 'nicht gefunden' : '')));
+      item.appendChild(pick);
+      item.appendChild(smallBtn('×', 'Aus der Liste nehmen', { planDel: String(i) }));
+      box.appendChild(item);
     });
   }
-  on('planTiles', 'click', function (e) {
-    var tile = e.target.closest('.tile');
-    if (!tile || tile.classList.contains('missing')) { return; }
-    request('POST', '/api/search', { text: tile.dataset.query }).then(function (data) {
-      var song = data.songs && data.songs[0];
-      if (!song) { toast('Lied nicht gefunden', true); return; }
-      return act('select', { rowid: Number(song.rowid) });
-    }).catch(function (err) { if (err && err.message !== 'Bitte anmelden.') { toast(err.message, true); } });
-  });
-
   /* Titel zu den vorgemerkten Nummern (aus der Liederliste auf dem Server) */
-  var planTitlesSig = null, planTitlesSeq = 0;
   function loadPlanTitles(songs) {
     var sig = JSON.stringify(songs);
     if (sig === planTitlesSig) { return; }
     planTitlesSig = sig;
-    var box = $('planList');
-    renderTiles(songs, null);
-    if (!songs.length) { box.hidden = true; box.textContent = ''; return; }
     var seq = ++planTitlesSeq;
+    drawPlanList(songs, null);
+    if (!songs.length) { return; }
     request('POST', '/api/plan_titles', { songs: songs }).then(function (r) {
-      if (seq !== planTitlesSeq) { return; }
-      renderTiles(songs, r.index ? r.titles : null);
-      box.textContent = '';
-      if (!r.index) { box.hidden = true; return; }      // noch keine Liederliste auf dem Server: nur die Nummern
-      songs.forEach(function (number, i) {
-        var hit = r.titles[i];
-        var item = el('li', hit ? '' : 'missing', hit ? ('Nr. ' + hit.nummer + (hit.titel ? ' – ' + hit.titel : ''))
-          : (number + ' – nicht gefunden'));
-        box.appendChild(item);
-      });
-      box.hidden = false;
+      if (seq === planTitlesSeq) { drawPlanList(songs, r.index ? r.titles : null); }
     }).catch(function () { planTitlesSig = null; });
+  }
+  function loadOfflinePlans() {
+    request('GET', '/api/plans_last').then(function (r) { renderPlans(r.plans || [], true); }).catch(function () {});
   }
   function loadOfflinePlan() {
     if (Date.now() - offlinePlanAt < 5000) { return; }
@@ -1245,78 +1329,41 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     request('GET', '/api/plan').then(function (r) { renderPlan(r.pending || r.last || { songs: [] }); }).catch(function () {});
   }
   function sendPlan() {
-    loadPlanTitles(planSongs());
+    planHold = Date.now() + 4000;
     return act('plan_set', { songs: planSongs() }, true).then(function (r) {
       if (r && r.queued) { offlinePlanAt = 0; toast('Vorgemerkt – wird beim nächsten Start übernommen'); }
-      delete $('planLines').dataset.dirty;
-    });
+    }).catch(function (err) { toast(err.message, true); });
   }
-
-  /* Vormerkliste: ein einzelner Buchstabe in der aktuellen Zeile zeigt alle Nummern damit zur Auswahl */
-  var planSuggestSeq = 0, planSuggestTimer = null;
-  function planCurrentLine() {
-    var ta = $('planLines'), pos = ta.selectionStart || 0, v = ta.value;
-    var start = v.lastIndexOf('\n', pos - 1) + 1, end = v.indexOf('\n', pos);
-    if (end < 0) { end = v.length; }
-    return { start: start, end: end, text: v.slice(start, end).trim() };
-  }
-  function hidePlanSuggest() {
-    planSuggestSeq += 1;
-    $('planSuggest').hidden = true;
-    $('planSuggest').textContent = '';
-  }
-  function planSuggest() {
-    var line = planCurrentLine(), box = $('planSuggest');
-    if (!/^[a-zA-Z]$/.test(line.text)) { hidePlanSuggest(); return; }
-    var seq = ++planSuggestSeq;
-    request('POST', '/api/search', { text: line.text }).then(function (data) {
-      if (seq !== planSuggestSeq) { return; }
-      box.textContent = '';
-      box.dataset.start = String(line.start);
-      box.dataset.end = String(line.end);
-      (data.songs || []).forEach(function (song) {
-        var item = el('li');
-        var btn = el('button');
-        btn.appendChild(el('span', 'no', String(song.nummer)));
-        btn.appendChild(document.createTextNode(song.titel || ''));
-        btn.type = 'button';
-        btn.dataset.nummer = String(song.nummer);
-        item.appendChild(btn);
-        box.appendChild(item);
-      });
-      if (!(data.songs || []).length) { box.appendChild(el('li', 'muted', 'Keine Nummern mit „' + line.text + '“')); }
-      if (data.more) { box.appendChild(el('li', 'muted', 'Weitere Nummern – bitte genauer eingeben')); }
-      box.hidden = false;
-    }).catch(function () { hidePlanSuggest(); });
-  }
-  function planPick(nummer) {
-    var box = $('planSuggest'), ta = $('planLines');
-    var start = Number(box.dataset.start), end = Number(box.dataset.end), v = ta.value;
-    ta.value = v.slice(0, start) + nummer + v.slice(end);
-    ta.dataset.dirty = '1';
-    hidePlanSuggest();
-    ta.focus();
-    ta.setSelectionRange(start + nummer.length, start + nummer.length);
-    sendPlan().then(function () { renderPlan({ songs: planSongs() }); }).catch(function (err) { toast(err.message, true); });
-  }
-
-  /* Treffer der Suche vormerken, solange das Programm aus ist */
+  /* Treffer der Suche vormerken (das „+“ in der Trefferliste) */
   function planAdd(nummer, keepResults) {
     if (!nummer) { return; }
-    var songs = planSongs();
-    songs.push(nummer);
-    $('planLines').value = songs.join('\n');
-    $('planLines').dataset.dirty = '1';
-    $('planCount').textContent = songs.length;
-    $('planCount').hidden = false;
-    if (!keepResults) {
-      setPlanOpen(true);
-      hideResults();
-      $('q').value = '';
-    }
-    sendPlan().then(function () { toast('Nr. ' + nummer + ' vorgemerkt'); })
-      .catch(function (err) { toast(err.message, true); });
+    var key = String(nummer).toLowerCase();
+    if (planSongsList.some(function (n) { return String(n).toLowerCase() === key; })) { toast('Nr. ' + nummer + ' ist schon vorgemerkt'); return; }
+    planSongsList.push(String(nummer));
+    drawPlan();
+    if (!keepResults) { hideResults(); $('q').value = ''; }
+    sendPlan().then(function () { toast('Nr. ' + nummer + ' vorgemerkt'); });
   }
+  on('planBtn', 'click', function () { setPlanOpen(!planOpen); });
+  on('planClear', 'click', function () { planSongsList = []; drawPlan(); sendPlan(); });
+  on('planList', 'click', function (e) {
+    var del = e.target.closest('button[data-plan-del]');
+    if (del) {
+      planSongsList.splice(Number(del.dataset.planDel), 1);
+      drawPlan();
+      sendPlan();
+      return;
+    }
+    var pick = e.target.closest('button.planpick');
+    if (!pick) { return; }
+    if (document.body.classList.contains('offline')) { $('q').value = pick.dataset.query; $('q').dispatchEvent(new Event('input')); setPlanOpen(false); return; }
+    request('POST', '/api/search', { text: pick.dataset.query }).then(function (data) {
+      var song = data.songs && data.songs[0];
+      if (!song) { toast('Lied nicht gefunden', true); return; }
+      setPlanOpen(false);
+      return act('select', { rowid: Number(song.rowid) });
+    }).catch(function (err) { if (err && err.message !== 'Bitte anmelden.') { toast(err.message, true); } });
+  });
 
   function setPauseOpen(open) {
     pauseOpen = open;
@@ -1383,6 +1430,14 @@ const PAGE_JS = <<<'LM_PAGE_JS'
         add.setAttribute('aria-label', 'Nr. ' + song.nummer + ' vormerken');
         add.dataset.plan = String(song.nummer);
         item.appendChild(add);
+        if (data.offline && song.k) {                      /* Programm aus: Notenbilder kommen aus dem Datenbank-Abgleich */
+          var pic = el('button', 'add', 'Bild');
+          pic.type = 'button';
+          pic.title = 'Bilder dieses Liedes ansehen';
+          pic.dataset.imgk = song.k;
+          pic.dataset.imgtitle = song.nummer + ' ' + (song.titel || '');
+          item.appendChild(pic);
+        }
         list.appendChild(item);
       });
       if (data.more) { list.appendChild(el('li', 'muted', 'Weitere Treffer – bitte genauer suchen')); }
@@ -1395,17 +1450,8 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('loginBtn', 'click', login);
   on('pin', 'keydown', function (e) { if (e.key === 'Enter') { login(); } });
   on('logoutBtn', 'click', showLogin);
-  on('escBtn', 'click', function () { actQuiet('escape'); });
 
-  function showTab(name) {
-    Array.prototype.forEach.call(document.querySelectorAll('.tab[data-tab]'), function (t) { t.classList.toggle('on', t.dataset.tab === name); });
-    Array.prototype.forEach.call(document.querySelectorAll('.tabpage'), function (p) { p.hidden = p.id !== 'tab-' + name; });
-    if (name === 'more' || name === 'song') { layoutLines(); }
-  }
-  on('tabs', 'click', function (e) {
-    var btn = e.target.closest('.tab[data-tab]');
-    if (btn) { showTab(btn.dataset.tab); }
-  });
+  function showTab() { layoutLines(); }          // es gibt nur noch eine Seite; die Bereiche klappen auf und zu
   on('songTitle', 'click', function () {
     if (!state || !state.song) { return; }
     $('q').value = String(state.song.nummer);
@@ -1419,6 +1465,8 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('results', 'click', function (e) {
     var plus = e.target.closest('button[data-plan]');
     if (plus) { planAdd(plus.dataset.plan, true); return; }
+    var pic = e.target.closest('button[data-imgk]');
+    if (pic) { openSongImages(pic.dataset.imgk, pic.dataset.imgtitle); return; }
     var btn = e.target.closest('button[data-rowid]');
     if (!btn) { return; }
     if (document.body.classList.contains('offline')) { planAdd(btn.dataset.nummer); return; }
@@ -1428,10 +1476,16 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   });
   on('gongBtn', 'click', function () { actQuiet('gong'); });
+  on('dockClose', 'click', function () { actQuiet('beamer_close'); });
+  on('settingsBtn', 'click', function () {
+    var card = $('settingsCard');
+    card.hidden = !card.hidden;
+    $('settingsBtn').setAttribute('aria-expanded', String(!card.hidden));
+    if (!card.hidden) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
   on('showBtn', 'click', function () { actQuiet('show_song'); });
   on('closeBeamerBtn', 'click', function () { actQuiet('beamer_close'); });
   on('a1', 'click', function () { actQuiet('audio_play', { slot: 0 }); });
-  on('a2', 'click', function () { actQuiet('audio_play', { slot: 1 }); });
   on('playBtn', 'click', function () { actQuiet('audio_toggle'); });
   on('stopBtn', 'click', function () { actQuiet('audio_stop'); });
   on('seek', 'pointerdown', function () { seeking = true; });
@@ -1449,9 +1503,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     }).catch(function () {});
   });
 
-  on('prevBtn', 'click', function () { actQuiet('gallery_step', { delta: -1 }); });
-  on('nextBtn', 'click', function () { actQuiet('gallery_step', { delta: 1 }); });
-  on('galleryCloseBtn', 'click', function () { actQuiet('gallery_close'); });
   on('thumbs', 'click', function (e) {
     var del = e.target.closest('button[data-del]');
     if (del) {
@@ -1459,8 +1510,115 @@ const PAGE_JS = <<<'LM_PAGE_JS'
       if (window.confirm('Dieses Bild entfernen?')) { actQuiet('images_remove', { index: Number(del.dataset.del) }); }
       return;
     }
+    if (dragJustEnded) { return; }
     var tile = e.target.closest('.thumb');
     if (tile) { actQuiet('images_open', { index: Number(tile.dataset.index) }); }
+  });
+  /* Ablage (Hinzufügen, Termine, Vorgemerkte) unter den Bildern ein-/ausklappen */
+  function setAblage(open) {
+    $('ablage').hidden = !open;
+    $('ablageToggle').classList.toggle('open', open);
+    $('ablageToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('noImages').hidden = $('thumbs').children.length > 0 || !open;
+    try { localStorage.setItem('lm-ablage', open ? 'open' : 'closed'); } catch (e) {}
+  }
+  on('ablageToggle', 'click', function () { setAblage($('ablage').hidden); });
+  on('galleryInfo', 'click', function () { setAblage($('ablage').hidden); });
+  try { setAblage(localStorage.getItem('lm-ablage') === 'open'); } catch (e) { setAblage(false); }
+
+  /* Textgröße */
+  var baseFs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 16;
+  var baseFsSmall = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs-small')) || 14;
+  function setTextSize(factor) {
+    document.documentElement.style.setProperty('--fs', (baseFs * factor) + 'px');
+    document.documentElement.style.setProperty('--fs-small', (baseFsSmall * factor) + 'px');
+    Array.prototype.forEach.call(document.querySelectorAll('#sizeSeg button'), function (b) {
+      b.classList.toggle('on', Number(b.dataset.size) === factor);
+    });
+    try { localStorage.setItem('lm-size', String(factor)); } catch (e) {}
+  }
+  on('sizeSeg', 'click', function (e) {
+    var b = e.target.closest('button[data-size]');
+    if (b) { setTextSize(Number(b.dataset.size)); }
+  });
+  try { setTextSize(Number(localStorage.getItem('lm-size')) || 1); } catch (e) { setTextSize(1); }
+  on('foldResetBtn', 'click', function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('lm-fold-') === 0 || k === 'lm-ablage') { localStorage.removeItem(k); } });
+    } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll('details[data-fold]'), function (d) { d.open = false; });
+    setAblage(false);
+    toast('Ansicht zurückgesetzt');
+  });
+
+  /* Bilder ziehen: Finger kurz halten, dann ziehen (Maus: einfach ziehen) – ändert die Reihenfolge */
+  var dragState = null, dragJustEnded = false;
+  function thumbUnder(x, y, except) {
+    var hit = null;
+    Array.prototype.forEach.call($('thumbs').children, function (t) {
+      if (t === except) { return; }
+      var r = t.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { hit = t; }
+    });
+    return hit;
+  }
+  function endDrag(apply) {
+    if (!dragState) { return; }
+    clearTimeout(dragState.timer);
+    var d = dragState;
+    dragState = null;
+    d.tile.classList.remove('dragging');
+    d.tile.style.transform = '';
+    Array.prototype.forEach.call($('thumbs').children, function (t) { t.classList.remove('over'); });
+    if (d.active) {
+      dragJustEnded = true;
+      setTimeout(function () { dragJustEnded = false; }, 350);
+      if (apply && d.over !== d.from) { actQuiet('images_move', { index: d.from, to: d.over }); }
+    }
+  }
+  $('thumbs').addEventListener('pointerdown', function (e) {
+    var tile = e.target.closest('.thumb');
+    if (!tile || e.target.closest('button[data-del]') || (e.pointerType === 'mouse' && e.button !== 0)) { return; }
+    var from = Number(tile.dataset.index);
+    dragState = { tile: tile, from: from, over: from, x: e.clientX, y: e.clientY, active: false, pid: e.pointerId, touch: e.pointerType !== 'mouse' };
+    dragState.timer = setTimeout(function () {
+      if (!dragState) { return; }
+      dragState.active = true;
+      tile.classList.add('dragging');
+      if (navigator.vibrate) { navigator.vibrate(12); }
+    }, dragState.touch ? 380 : 0);
+  });
+  $('thumbs').addEventListener('pointermove', function (e) {
+    var d = dragState;
+    if (!d) { return; }
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) { if (d.touch) { endDrag(false); } else { d.active = true; d.tile.classList.add('dragging'); } }
+      return;
+    }
+    d.tile.style.transform = 'translate(' + (e.clientX - d.x) + 'px,' + (e.clientY - d.y) + 'px)';
+    var over = thumbUnder(e.clientX, e.clientY, d.tile);
+    Array.prototype.forEach.call($('thumbs').children, function (t) { t.classList.toggle('over', t === over); });
+    d.over = over ? Number(over.dataset.index) : d.from;
+  });
+  $('thumbs').addEventListener('touchmove', function (e) { if (dragState && dragState.active) { e.preventDefault(); } }, { passive: false });
+  $('thumbs').addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) {
+    $('thumbs').addEventListener(type, function () { endDrag(type === 'pointerup'); });
+  });
+  on('dateList', 'click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) { return; }
+    if (b.dataset.plan) {
+      if (window.confirm('Diesen Termin samt Dateien löschen?')) { actQuiet('plans_remove', { date: b.dataset.plan }); }
+    } else if (b.dataset.pf) {
+      actQuiet('plans_move_file', { date: b.dataset.pf, index: Number(b.dataset.i), dir: Number(b.dataset.dir) });
+    } else if (b.dataset.pfdel) {
+      if (window.confirm('Diese Datei aus dem Termin entfernen?')) { actQuiet('plans_remove_file', { date: b.dataset.pfdel, index: Number(b.dataset.i) }); }
+    }
+  });
+  on('dateList', 'change', function (e) {
+    var d = e.target.closest('input[data-plan-date]');
+    if (d && d.value) { actQuiet('plans_date', { date: d.dataset.planDate, to: d.value }); }
   });
   on('clearBtn', 'click', function () {
     if (window.confirm('Alle abgelegten Bilder entfernen?')) { actQuiet('images_clear'); }
@@ -1477,7 +1635,33 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     $('viewer').querySelector('img').src = src;
     $('viewer').hidden = false;
   }
-  function closeViewer() { $('viewer').hidden = true; $('viewer').querySelector('img').removeAttribute('src'); }
+  function closeViewer() {
+    $('viewer').hidden = true;
+    $('viewer').classList.remove('stack');
+    $('viewer').querySelector('img').removeAttribute('src');
+    $('viewerStack').querySelectorAll('img').forEach(function (i) { URL.revokeObjectURL(i.src); });
+    $('viewerStack').textContent = '';
+  }
+  /* Alle Bilder eines Liedes untereinander (aus dem Datenbank-Abgleich, geht auch bei ausgeschaltetem Programm) */
+  function openSongImages(key, title) {
+    var stack = $('viewerStack');
+    var loads = [0, 1, 2, 3].map(function (n) {
+      return request('GET', '/api/songimg/' + n + '?k=' + encodeURIComponent(key)).then(function (blob) { return blob; }, function () { return null; });
+    });
+    Promise.all(loads).then(function (blobs) {
+      blobs = blobs.filter(function (b) { return b; });
+      if (!blobs.length) { toast('Zu „' + title.trim() + '“ liegen keine Bilder im Abgleich.', true); return; }
+      stack.textContent = '';
+      blobs.forEach(function (b, i) {
+        var img = el('img');
+        img.alt = 'Bild ' + (i + 1) + ' von ' + title;
+        img.src = URL.createObjectURL(b);
+        stack.appendChild(img);
+      });
+      $('viewer').classList.add('stack');
+      $('viewer').hidden = false;
+    });
+  }
   on('viewer', 'click', closeViewer);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) { closeViewer(); } });
   on('songThumbs', 'click', function (e) {
@@ -1485,29 +1669,46 @@ const PAGE_JS = <<<'LM_PAGE_JS'
     if (thumb) { openViewer(thumb.querySelector('img').src); }
   });
   on('queueThumbs', 'click', function (e) {
+    var mv = e.target.closest('button[data-qmv]');
+    if (mv) {
+      request('POST', '/api/inbox_move', { id: Number(mv.dataset.qmv), dir: Number(mv.dataset.dir) }).then(function () { refreshQueue(); })
+        .catch(function (err) { toast(err.message, true); });
+      return;
+    }
     var del = e.target.closest('button[data-qdel]');
     if (!del) {
       var thumb = e.target.closest('.thumb');
-      if (thumb) { openViewer(thumb.querySelector('img').src); }
+      var shown = thumb && thumb.querySelector('img');
+      if (shown && shown.src) { openViewer(shown.src); }
       return;
     }
     request('POST', '/api/inbox_remove', { id: Number(del.dataset.qdel) }).then(function () { refreshQueue(); })
       .catch(function (err) { toast(err.message, true); });
   });
+  on('queueThumbs', 'change', function (e) {
+    var d = e.target.closest('input[data-qdate]');
+    if (!d) { return; }
+    request('POST', '/api/inbox_date', { from: d.dataset.qdate, to: d.value }).then(function () { refreshQueue(); })
+      .catch(function (err) { toast(err.message, true); });
+  });
   on('upload', 'change', function () {
     var files = Array.prototype.slice.call($('upload').files);
     $('upload').value = '';
-    var done = 0, failed = 0, queued = 0;
+    var done = 0, failed = 0, queued = 0, planned = 0;
     files.reduce(function (chain, file) {
       return chain.then(function () {
-        return request('POST', '/api/upload?name=' + encodeURIComponent(file.name), undefined, file).then(function (r) {
+        var when = $('uploadDate').value;
+        var name = (when ? '@' + when + '@' : '') + file.name;
+        return request('POST', '/api/upload?name=' + encodeURIComponent(name), undefined, file).then(function (r) {
           if (r.queued) { queued += 1; refreshQueue(); }
+          planned += r.planned || 0;
           done += r.added || 0;
           failed += r.failed || 0;
         }).catch(function (err) { failed += 1; toast(err.message, true); });
       });
     }, Promise.resolve()).then(function () {
       if (queued) { toast(queued + (queued === 1 ? ' Bild' : ' Bilder') + ' vorgemerkt – kommen beim nächsten Programmstart'); }
+      if (planned) { toast(planned + (planned === 1 ? ' Datei' : ' Dateien') + ' für den Termin vorgemerkt'); }
       if (done) { toast(done + (done === 1 ? ' Bild' : ' Bilder') + ' hinzugefügt'); }
       refresh();
     });
@@ -1519,8 +1720,9 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   });
   on('camCloseBtn', 'click', function () { actQuiet('camera_close'); });
   on('atemCard', 'click', function (e) {
-    var btn = e.target.closest('button[data-atem]');
-    if (btn) { act('atem', { kind: btn.dataset.atem }).then(function () { toast('ATEM umgeschaltet'); }).catch(function () {}); }
+    var btn = e.target.closest('button[data-ch]');
+    if (!btn) { return; }
+    act('atem_channel', { channel: Number(btn.dataset.ch) }).then(function () { toast('Umgeschaltet auf ' + btn.dataset.ch); }).catch(function () {});
   });
 
   function sendPauseSettings() {
@@ -1538,20 +1740,6 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   on('lines', 'change', function () { sendPauseSettings().catch(function (err) { toast(err.message, true); }); });
   on('endTime', 'change', function () { sendPauseSettings().catch(function (err) { toast(err.message, true); }); });
   on('pauseTitle', 'click', function () { setPauseOpen(!pauseOpen); });
-  on('planTitle', 'click', function () { setPlanOpen(!planOpen); });
-  on('planChevron', 'click', function () { setPlanOpen(!planOpen); });
-  on('planLines', 'input', function () {
-    $('planLines').dataset.dirty = '1';
-    clearTimeout(planSuggestTimer);
-    planSuggestTimer = setTimeout(planSuggest, 200);
-  });
-  on('planLines', 'click', function () { clearTimeout(planSuggestTimer); planSuggestTimer = setTimeout(planSuggest, 200); });
-  on('planSuggest', 'mousedown', function (e) { e.preventDefault(); });   // Textfeld behält den Fokus (kein vorzeitiges Speichern)
-  on('planSuggest', 'click', function (e) {
-    var btn = e.target.closest('button[data-nummer]');
-    if (btn) { planPick(btn.dataset.nummer); }
-  });
-  on('planLines', 'change', function () { sendPlan().catch(function (err) { toast(err.message, true); }); });
   on('pauseChevron', 'click', function () { setPauseOpen(!pauseOpen); });
   on('pauseBtn', 'click', function () {
     sendPauseSettings().then(function () { return act('pause_toggle'); }).catch(function (err) { toast(err.message, true); });
@@ -1562,6 +1750,16 @@ const PAGE_JS = <<<'LM_PAGE_JS'
   // Tippen auf Knöpfe nicht versehentlich vergrößert.
   window.addEventListener('resize', layoutLines);
 
+  /* Bereiche ein-/ausklappen; der Zustand wird auf diesem Gerät gemerkt */
+  Array.prototype.forEach.call(document.querySelectorAll('details[data-fold]'), function (d) {
+    try {
+      var saved = localStorage.getItem('lm-fold-' + d.dataset.fold);
+      if (saved === 'open') { d.open = true; } else if (saved === 'closed') { d.open = false; }
+    } catch (e) {}
+    d.addEventListener('toggle', function () {
+      try { localStorage.setItem('lm-fold-' + d.dataset.fold, d.open ? 'open' : 'closed'); } catch (e) {}
+    });
+  });
   if (token) { showApp(); } else { showLogin(); }
 })();
 LM_PAGE_JS;
@@ -1716,6 +1914,11 @@ function db(): PDO {
         $db->query('SELECT 1 FROM lm_rm_inbox LIMIT 1');
     } catch (PDOException $e) {
         create_inbox($db);                  // Update von einer älteren remote.php
+    }
+    try {
+        $db->query('SELECT pos FROM lm_rm_inbox LIMIT 1');
+    } catch (PDOException $e) {
+        $db->exec('ALTER TABLE lm_rm_inbox ADD COLUMN pos BIGINT NOT NULL DEFAULT 0');   // Update: Reihenfolge der Vorgemerkten
     }
     try {
         $db->query('SELECT dev FROM lm_rm_jobs LIMIT 1');
@@ -1910,6 +2113,11 @@ function store_report(PDO $db, array $in): void {
     $db->exec('DELETE FROM lm_rm_reports WHERE id <= (SELECT m FROM (SELECT MAX(id) - ' . REPORT_MAX . ' AS m FROM lm_rm_reports) x)');
 }
 
+/** Termin eines vorgemerkten Namens („@2026-12-20@film.mp4“ → „2026-12-20“, sonst leer). */
+function inbox_day(string $name): string {
+    return preg_match('/^@(\d{4}-\d{2}-\d{2})@/', $name, $m) ? $m[1] : '';
+}
+
 function inbox_pending(PDO $db): int {
     $q = $db->prepare('SELECT COUNT(*) FROM lm_rm_inbox WHERE dev = ?');
     $q->execute([cur_dev()]);
@@ -1960,6 +2168,7 @@ function queue_upload(PDO $db, string $name, string $data): void {
             . 'damit die vorgemerkten Bilder abgeholt werden.');
     }
     $db->prepare('INSERT INTO lm_rm_inbox (created, name, body, dev) VALUES (?, ?, ?, ?)')->execute([time(), $name, $data, cur_dev()]);
+    $db->prepare('UPDATE lm_rm_inbox SET pos = id WHERE id = ?')->execute([(int)$db->lastInsertId()]);
     json_out(['queued' => true, 'added' => 0, 'failed' => 0, 'pending' => inbox_pending($db)], 202);
 }
 
@@ -2065,7 +2274,7 @@ function offline_search(PDO $db, string $raw): array {
     $reply = function (array $rows): array {
         $songs = [];
         foreach (array_slice($rows, 0, SEARCH_MAX) as $row) {
-            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel']];
+            $songs[] = ['rowid' => 0, 'nummer' => $row['nummer'], 'titel' => $row['titel'], 'k' => (string)($row['k'] ?? '')];
         }
         return ['songs' => $songs, 'more' => count($rows) > SEARCH_MAX, 'offline' => true];
     };
@@ -2503,6 +2712,13 @@ function browser_api(string $api): void {
         json_out(['devices' => $list, 'current' => cur_dev()]);
     }
 
+    if ($api === 'plans_last' && $method === 'GET') {
+        // Termine der Bilderfolgen, wie sie das Programm zuletzt gemeldet hat (zum Ansehen, wenn es aus ist)
+        $q = $db->prepare('SELECT state FROM lm_rm_devices WHERE name = ?');
+        $q->execute([cur_dev()]);
+        $state = json_decode((string)$q->fetchColumn(), true);
+        json_out(['plans' => is_array($state) && is_array($state['plans'] ?? null) ? $state['plans'] : []]);
+    }
     if ($api === 'state' && $method === 'GET') {
         $q = $db->prepare('SELECT alive, state FROM lm_rm_devices WHERE name = ?');
         $q->execute([cur_dev()]);
@@ -2545,7 +2761,7 @@ function browser_api(string $api): void {
             }
         }
         if (!$ok || strlen($name) > 80) {
-            fail(415, 'Nur Bilder (PNG, JPG, GIF, BMP, WebP) sind erlaubt.');
+            fail(415, 'Erlaubt sind Bilder (PNG, JPG, GIF, BMP, WebP), PDF, PowerPoint, Musik (MP3, M4A, WAV …) und Videos (MP4, MOV …).');
         }
         $data = read_body(MAX_UPLOAD);
         if ($data === '') {
@@ -2559,7 +2775,7 @@ function browser_api(string $api): void {
 
     if ($api === 'inbox' && $method === 'GET') {
         // vorgemerkte Bilder (Programm war aus): Anzahl und Liste für die Vorschau auf der Website
-        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY id');
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
         $q->execute([cur_dev()]);
         $items = array_map(function ($row) { return ['id' => (int)$row['id'], 'name' => (string)$row['name']]; },
             $q->fetchAll(PDO::FETCH_ASSOC));
@@ -2590,6 +2806,62 @@ function browser_api(string $api): void {
         $args = json_decode(read_body(MAX_JSON), true);
         $db->prepare('DELETE FROM lm_rm_inbox WHERE id = ? AND dev = ?')
             ->execute([(int)(is_array($args) ? ($args['id'] ?? 0) : 0), cur_dev()]);
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_move' && $method === 'POST') {
+        // Reihenfolge innerhalb eines Termins (oder der Sofort-Dateien) ändern: Nachbar mit gleichem Termin tauschen
+        $args = json_decode(read_body(MAX_JSON), true);
+        $id = (int)(is_array($args) ? ($args['id'] ?? 0) : 0);
+        $dir = (is_array($args) && (int)($args['dir'] ?? 0) > 0) ? 1 : -1;
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id');
+        $q->execute([cur_dev()]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        $at = -1;
+        foreach ($rows as $i => $row) {
+            if ((int)$row['id'] === $id) {
+                $at = $i;
+            }
+        }
+        if ($at >= 0) {
+            $day = inbox_day((string)$rows[$at]['name']);
+            for ($j = $at + $dir; $j >= 0 && $j < count($rows); $j += $dir) {
+                if (inbox_day((string)$rows[$j]['name']) === $day) {
+                    $tmp = $rows[$at];
+                    $rows[$at] = $rows[$j];
+                    $rows[$j] = $tmp;
+                    $set = $db->prepare('UPDATE lm_rm_inbox SET pos = ? WHERE id = ? AND dev = ?');
+                    foreach ($rows as $i => $row) {
+                        $set->execute([$i + 1, (int)$row['id'], cur_dev()]);
+                    }
+                    break;
+                }
+            }
+        }
+        json_out(['pending' => inbox_pending($db)]);
+    }
+    if ($api === 'inbox_date' && $method === 'POST') {
+        // Termin aller Dateien einer Gruppe ändern (leer = sofort in die Ablage)
+        $args = json_decode(read_body(MAX_JSON), true);
+        $from = is_array($args) ? (string)($args['from'] ?? '') : '';
+        $to = is_array($args) ? (string)($args['to'] ?? '') : '';
+        if (($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) || ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to))) {
+            fail(400, 'Ungültiges Datum.');
+        }
+        $q = $db->prepare('SELECT id, name FROM lm_rm_inbox WHERE dev = ?');
+        $q->execute([cur_dev()]);
+        $set = $db->prepare('UPDATE lm_rm_inbox SET name = ? WHERE id = ? AND dev = ?');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $name = (string)$row['name'];
+            if (inbox_day($name) !== $from) {
+                continue;
+            }
+            $plain = $from === '' ? $name : substr($name, 12);        // „@JJJJ-MM-TT@“ sind 12 Zeichen
+            $new = ($to === '' ? '' : '@' . $to . '@') . $plain;
+            if (strlen($new) > 80) {
+                $new = ($to === '' ? '' : '@' . $to . '@') . substr($plain, -(80 - ($to === '' ? 0 : 12)));
+            }
+            $set->execute([$new, (int)$row['id'], cur_dev()]);
+        }
         json_out(['pending' => inbox_pending($db)]);
     }
     if ($api === 'pause' && $method === 'GET') {
@@ -2763,7 +3035,7 @@ function app_api(): void {
     }
 
     if ($action === 'inbox_get') {
-        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY id LIMIT 1');
+        $q = $db->prepare('SELECT id, name, body FROM lm_rm_inbox WHERE dev = ? ORDER BY pos, id LIMIT 1');
         $q->execute([cur_dev()]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         json_out(['item' => $row ? ['id' => (int)$row['id'], 'name' => $row['name'],

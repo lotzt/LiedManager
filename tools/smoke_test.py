@@ -68,6 +68,9 @@ def test_updater_logic(tmp: Path) -> None:
     assert up.is_newer("3.0.0-beta.2", "3.0.0-beta.1") and up.is_newer("3.0.0", "3.0.0-beta.9")
     assert not up.is_newer("3.0.0-beta.1", "3.0.0") and up.is_newer("3.0.0-beta.1", "2.9.9") and up.is_prerelease("v3.0.0-beta.1")
     assert up.newest_release([{"tag_name": "v2.2.9"}, {"tag_name": "v3.0.0-beta.1", "prerelease": True}, {"tag_name": "v9.9.9", "draft": True}])["tag_name"] == "v3.0.0-beta.1"
+    from services import recording_upload as ru
+    assert ru.eta_seconds(25, 100, 5.0) == 15 and ru.eta_seconds(0, 100, 5.0) is None and ru.eta_seconds(50, 100, 0.1) is None
+    assert ru.format_seconds(1) == "1 Sekunde" and ru.format_seconds(65) == "1 Minute 5 Sekunden" and ru.format_seconds(120) == "2 Minuten"
     assert up.asset_suffix("win32", "AMD64") == "-Windows-Setup.exe"
     assert up.asset_suffix("darwin", "arm64") == "-macOS-arm64.dmg"
     assert up.asset_suffix("darwin", "x86_64") == "-macOS-x86_64.dmg"
@@ -752,9 +755,25 @@ def test_pausenfolie(tmp, window, app) -> None:
     old_day, today = date.today() - timedelta(days=3), date.today()
     panel.text_edit.setPlainText(f"Alt {old_day:%d.%m}\nHeute {today:%d.%m}\nImmer")
     assert panel.apply_dates(force=True) and panel.all_lines() == ["Heute HEUTE", "Immer"], "Datum in Ansagen nicht aufgeräumt"
+    from services import announce_dates as _ad
+    _marks = {}
+    _l, _c = _ad.process([f"Heute {today:%d.%m}", "Immer"], today, _marks)
+    assert _l == ["Heute HEUTE", "Immer"] and _marks, "HEUTE wird nicht gemerkt"
+    _l, _c = _ad.process(_l, today + timedelta(days=1), _marks)
+    assert _l == ["Immer"] and _c and not _marks, "HEUTE vom Vortag muss gelöscht werden"
     panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText("Hallo " + "W" * 400)
     assert panel.text_edit.toPlainText() == "Hallo", "zu lange Zeile muss abgewiesen werden"
+    # Beim Wechsel der Pausenfolie/Jahreszeit darf nichts still gekürzt werden: zu breite Zeile bleibt, Beamer kürzt
+    panel.text_edit.blockSignals(True)
+    panel.text_edit.setPlainText("W" * 400)
+    panel.text_edit.blockSignals(False)
+    panel.set_box(box)
+    assert panel.text_edit.toPlainText() == "W" * 400, "zu breite Zeile wurde beim Feldwechsel gekürzt"
+    assert panel.lines() and len(panel.lines()[0]) < 400, "Beamer muss die breite Zeile auf die Feldbreite kürzen"
+    panel.text_edit.setPlainText("W" * 399)
+    assert panel.text_edit.toPlainText() == "W" * 399, "Löschen in einer zu breiten Zeile muss möglich sein"
+    panel.text_edit.setPlainText("Hallo")
     panel.text_edit.setPlainText(old_text)
     timer = window.pausentimer
     from PyQt6.QtCore import QTime
@@ -783,7 +802,6 @@ def test_pausenfolie(tmp, window, app) -> None:
 
 def test_history_and_problem_report(tmp) -> None:
     """Liedhistorie (Datei lesen/suchen/zählen) und automatische Problemmeldung (Entdoppeln, Warteschlange, Datenschutz)."""
-    import tempfile
     from pathlib import Path
 
     from services import history, problem_report
@@ -797,65 +815,6 @@ def test_history_and_problem_report(tmp) -> None:
     assert "anna" not in problem_report.scrub("/Users/anna/x token=abc")
     assert "abc" not in problem_report.scrub("token=abc")
     assert problem_report.fingerprint("E 5", "File a, line 1") == problem_report.fingerprint("E 7", "File a, line 9")
-
-
-def test_xair() -> None:
-    """X AIR: OSC-Pakete und Steuerung gegen ein Schein-Pult (UDP auf dem eigenen Rechner)."""
-    import socket
-    import threading
-    import time
-
-    from services import xair
-
-    assert xair.osc_decode(xair.osc_encode("/ch/01/mix/fader", 0.75)) == ("/ch/01/mix/fader", [0.75])
-    assert xair.osc_decode(xair.osc_encode("/ch/03/mix/on", 0)) == ("/ch/03/mix/on", [0])
-    assert xair.osc_decode(xair.osc_encode("/ch/02/config/name", "Pastor")) == ("/ch/02/config/name", ["Pastor"])
-    assert abs(xair.fader_db(0.75) - 0.0) < 1e-6 and xair.fader_db(0) == float("-inf")
-    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    server.bind(("127.0.0.1", 0))
-    server.settimeout(0.3)
-    received, stop = [], threading.Event()
-    values = {"/ch/02/mix/fader": 0.6, "/ch/02/mix/on": 1, "/ch/02/config/name": "Pastor"}
-
-    def fake_mixer():
-        while not stop.is_set():
-            try:
-                data, addr = server.recvfrom(4096)
-            except socket.timeout:
-                continue
-            decoded = xair.osc_decode(data)
-            received.append(decoded)
-            if decoded and not decoded[1] and decoded[0] in values:
-                server.sendto(xair.osc_encode(decoded[0], values[decoded[0]]), addr)
-
-    thread = threading.Thread(target=fake_mixer, daemon=True)
-    thread.start()
-    mixer = xair.XAirMixer("127.0.0.1", server.getsockname()[1])
-    mixer.start()
-    try:
-        deadline = time.time() + 5
-        while time.time() < deadline and not (mixer.connected and mixer.state()["channels"][1]["name"]):
-            time.sleep(0.05)
-        channel = mixer.state()["channels"][1]
-        assert mixer.connected and channel["name"] == "Pastor" and abs(channel["level"] - 0.6) < 1e-3 and channel["mute"] is False
-        mixer.set_level(2, 0.4)
-        mixer.set_mute(2, True)
-        time.sleep(0.4)
-        assert any(r and r[1] and r[0] == "/ch/02/mix/fader" and abs(r[1][0] - 0.4) < 1e-3 for r in received), "Fader-Befehl fehlt"
-        assert ("/ch/02/mix/on", [0]) in received, "Mute-Befehl fehlt"
-        received.clear()
-        mixer.mute_all()
-        time.sleep(0.4)
-        assert all((f"/ch/{n:02d}/mix/on", [0]) in received for n in range(1, 9)), "Alle-stumm fehlt"
-        try:
-            mixer.set_level(9, 0.5)
-            raise AssertionError("Kanal 9 darf es nicht geben")
-        except ValueError:
-            pass
-    finally:
-        mixer.stop()
-        stop.set()
-        server.close()
 
 
 def test_new_features(tmp: Path) -> None:
@@ -1006,29 +965,27 @@ def main() -> int:
     assert window.current_song_summary is not None, "Lied 1 wurde nicht gefunden"
     window.grab().save(str(SHOTS / "02_lied_gewaehlt.png"))
 
-    # ---- Vorgemerkte Lieder: Symbol in der Suchzeile und eigenes Fenster ----------------------------
+    # ---- Vorgemerkte Lieder: Symbol in der Suchzeile, Vormerken per „+“, aufklappbare Liste ------------
     from services import songplan
-    from ui.songplan_dialog import SongPlanDialog
-    songplan.set_songs(["p002"])
-    window.refresh_plan_button()
-    assert "1" in window.plan_action.toolTip(), "Anzahl der vorgemerkten Lieder fehlt am Symbol"
-    plan_dialog = SongPlanDialog(window.db, window)
-    plan_dialog.show()
-    settle()
-    assert "Befiehl du deine Wege" in plan_dialog.list.item(0).text(), "Titel des vorgemerkten Liedes fehlt"
-    plan_dialog.edit.setPlainText("p002\np")
-    cursor = plan_dialog.edit.textCursor()
-    cursor.movePosition(cursor.MoveOperation.End)
-    plan_dialog.edit.setTextCursor(cursor)
-    settle()
-    numbers = [plan_dialog.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(plan_dialog.list.count())]
-    assert numbers[:2] == ["p001", "p002"], f"Buchstabe „p“ muss alle p-Nummern zeigen: {numbers}"
-    plan_dialog._pick(plan_dialog.list.item(0))
-    assert plan_dialog.edit.toPlainText() == "p002\np001", plan_dialog.edit.toPlainText()
-    plan_dialog.grab().save(str(SHOTS / "03b_vorgemerkte_lieder.png"))
-    plan_dialog.accept()
-    assert songplan.get() == ["p002", "p001"], songplan.get()
+    from ui.songplan_popup import SongPlanPopup
     songplan.set_songs([])
+    window.search_input.setText("p002")
+    window.add_current_to_plan()
+    assert songplan.get() == ["p002"], f"Vormerken per Suchzeile: {songplan.get()}"
+    assert window.search_input.text() == "", "Suchzeile muss nach dem Vormerken leer sein"
+    assert "1" in window.plan_action.toolTip(), "Anzahl der vorgemerkten Lieder fehlt am Symbol"
+    window.search_input.setText("p001")
+    window.add_current_to_plan()
+    assert songplan.get() == ["p002", "p001"], songplan.get()
+    plan_popup = SongPlanPopup(window.db, window)
+    assert plan_popup.list.count() == 2 and "Befiehl du deine Wege" in plan_popup.list.item(0).text(), "Nummer – Titel fehlt"
+    plan_popup.list.row_moved.emit(0, 1)
+    assert songplan.get() == ["p001", "p002"], "Ziehen ändert die Reihenfolge der Liste nicht"
+    plan_popup.show_below(window.search_input)
+    settle()
+    plan_popup.grab().save(str(SHOTS / "03b_vorgemerkte_lieder.png"))
+    plan_popup._clear()
+    assert songplan.get() == [], "Liste leeren"
     window.refresh_plan_button()
     window.search_input.setText("p1")
     window._on_search_return_pressed()
@@ -1055,7 +1012,7 @@ def main() -> int:
 
     dialog = SettingsDialog(window)
     dialog.show()
-    for index, name in enumerate(("allgemein", "pausentimer", "lieder", "audio", "kamera", "mischpult", "remote")):
+    for index, name in enumerate(("allgemein", "pausentimer", "lieder_audio", "bild", "remote")):
         dialog.tab_group.button(index).click()
         settle()
         dialog.grab().save(str(SHOTS / f"05_einstellungen_{name}.png"))
@@ -1067,19 +1024,20 @@ def main() -> int:
         subtabs[0].button(index).click()
         settle()
         dialog.grab().save(str(SHOTS / f"05_einstellungen_pausentimer_{index + 1}.png"))
-    dialog.tab_group.button(4).click()
+    dialog.tab_group.button(3).click()
     settle()
     assert abs(dialog.cam1_combo.width() - dialog.cam2_combo.width()) <= 1, "Kamera 1 und 2 müssen gleich breit sein"
     assert dialog.permanent_camera_combo.count() == 3, "Dauerhafte Ausgabe: Aus / Kamera 1 / Kamera 2"
     assert dialog.permanent_screen_combo.count() >= 1, "Dauerhafte Ausgabe: Bildschirme fehlen"
-    dialog.tab_group.button(3).click()
+    dialog.tab_group.button(2).click()
+    audio_tabs = [g for g in dialog.pages.widget(2).findChildren(_QBG) if g.buttons()][0]
+    audio_tabs.button(2).click()                                 # Unter-Reiter „Audio“
     settle()
     assert abs(dialog.audio_device_combo.width() - dialog.mic_device_combo.width()) <= 1, "Ausgabe und Eingabe gleich breit"
     dialog.close()
 
     import time
 
-    from PyQt6.QtCore import Qt
 
     from ui.side_panel import TAB_CAMERA, TAB_IMAGES
     camera_panel = window.camera_panel
@@ -1125,16 +1083,43 @@ def main() -> int:
     window.side_panel.show_tab(TAB_IMAGES)
     window.side_panel.show_tab(TAB_CAMERA)
 
-    # Doppelklick auf ein laufendes Kamerabild = auf den Beamer
+    # Suche: Strg/Cmd+S ist belegt; es wird nur noch Audio 1 verwendet
+    assert window._search_shortcut.key().toString() == "Ctrl+S", "Kürzel für die Suche fehlt"
+    window._refresh_audio_section()
+    assert not window.pill_audio2.isVisible(), "es wird nur noch ein Audio verwendet"
+
+    # Kamera-Zeitplan: außerhalb der eingestellten Zeiten laufen die Kameras nicht, leer = immer
+    import datetime as _dtm
+    from services.settings_keys import KEY_CAMERA_AUTO
+    _app_settings().setValue(KEY_CAMERA_AUTO, "So 9:30-12:00")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 10, 0)), "Sonntag 10:00 liegt im Zeitplan"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 27, 13, 0)), "Sonntag 13:00 liegt außerhalb"
+    assert not camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "Montag liegt außerhalb"
+    _app_settings().setValue(KEY_CAMERA_AUTO, "")
+    assert camera_panel.schedule_active(_dtm.datetime(2026, 12, 28, 10, 0)), "ohne Zeiten laufen die Kameras immer"
+
+    # Kamera 1 = Beamer-Bild (nur Vorschau, grüner Rahmen): Doppelklick wirft sie nicht auf den Beamer
+    assert slot.property("output") is True, "Kamera 1 hat keinen dauerhaften Ausgangs-Rahmen"
     fired = []
     slot.fullscreen_toggled.connect(fired.append)
     QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick löst das Beamer-Vollbild nicht aus"
-    camera_panel.close_all_fullscreen()         # sonst setzt das spätere Schließen das Bild wieder auf „läuft“
-    slot.set_state("empty")
-    QTest.mouseDClick(slot, Qt.MouseButton.LeftButton)
-    assert fired == [0], "Doppelklick ohne Kamera darf nichts auslösen"
+    assert fired == [], "Doppelklick auf Kamera 1 (nur Vorschau) darf nichts auslösen"
     slot.fullscreen_toggled.disconnect(fired.append)
+    # Kamera 2 lässt sich per Doppelklick auf den Beamer werfen
+    slot2 = camera_panel.slots[1]
+    assert slot2.property("output") is False
+    slot2.set_state("live")
+    settle()
+    fired = []
+    slot2.fullscreen_toggled.connect(fired.append)
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick löst das Beamer-Vollbild nicht aus"
+    camera_panel.close_all_fullscreen()
+    slot2.set_state("empty")
+    QTest.mouseDClick(slot2, Qt.MouseButton.LeftButton)
+    assert fired == [1], "Doppelklick ohne Kamera darf nichts auslösen"
+    slot2.fullscreen_toggled.disconnect(fired.append)
+    slot.set_state("empty")
     settle()
 
     # ---- Bilder-Liste: sanftes Scrollen, kein Springen beim Klicken ---------------------------
@@ -1419,9 +1404,22 @@ def main() -> int:
         test_remote_relay(tmp)
         test_remote_site()
         test_new_features(tmp)
-        test_xair()
         test_history_and_problem_report(tmp)
     assert not UpdateController(window, repo="").available, "ohne Repository muss der Updater aus sein"
+    from ui.setup_wizard import SetupWizard
+    wizard = SetupWizard(window)                       # Einrichtungsassistent: Aufbau und Seitenwechsel
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.ACCESS
+    wizard._next()                                     # ohne Adresse und Token geht es nicht weiter
+    assert wizard.stack.currentIndex() == wizard.ACCESS and wizard.error.text()
+    wizard.url_input.setText("https://example.org/steuerung/remote.php")
+    wizard.token_input.setText("x" * 20)
+    wizard._next()
+    assert wizard.stack.currentIndex() == wizard.UPLOAD and wizard.ftp_dir.text() == "steuerung"
+    wizard.close()
+    for tab_remote in (SettingsDialog(window, updates_available=False),):
+        assert tab_remote.wizard_btn is not None and tab_remote.ftp_button is not None
+        tab_remote.close()
     dialog = SettingsDialog(window, updates_available=False)
     assert not dialog.update_check_btn.isEnabled() and "nicht eingerichtet" in dialog.update_status_label.text()
     dialog.close()
@@ -1600,18 +1598,17 @@ def main() -> int:
     dialog = _SettingsDialog(window)
     assert not hasattr(dialog, "remote_checkbox"), "der lokale Webserver ist entfernt"
     tab_names = [dialog.tab_group.button(i).text() for i in range(len(dialog.tab_group.buttons()))]
-    assert tab_names == ["Allgemein", "Pausentimer", "Lieder", "Audio", "Kamera", "Mischpult", "Remote", "Sprache"], tab_names
+    assert tab_names == ["Allgemein", "Pausentimer", "Lieder & Audio", "Bild", "Remote", "Sprache"], tab_names
     page = dialog.pages.widget
     assert page(0).isAncestorOf(dialog.update_checkbox) and page(0).isAncestorOf(dialog.autostart_checkbox)
     assert page(0).isAncestorOf(dialog.screen_combo)
     assert page(1).isAncestorOf(dialog.open_presentations_btn), "Pausenfolien-Ordner gehört zur Pausentimer-Vorlage"
     assert page(2).isAncestorOf(dialog.db_path_input) and page(2).isAncestorOf(dialog.sync_url_input)
     assert page(2).isAncestorOf(dialog.songlog_checkbox) and page(2).isAncestorOf(dialog.ccli_report_btn)
-    assert page(3).isAncestorOf(dialog.rec_path_input) and page(3).isAncestorOf(dialog.wp_checkbox)
-    assert page(4).isAncestorOf(dialog.cam1_combo) and page(4).isAncestorOf(dialog.permanent_screen_combo)
-    assert page(5).isAncestorOf(dialog.atem_ip_input) and page(5).isAncestorOf(dialog.xair_ip_input), \
-        "ATEM und X AIR gehören zusammen in den Reiter Mischpult"
-    assert page(6).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
+    assert page(2).isAncestorOf(dialog.rec_path_input) and page(2).isAncestorOf(dialog.wp_checkbox), "Audio gehört zu Lieder & Audio"
+    assert page(3).isAncestorOf(dialog.cam1_combo) and page(3).isAncestorOf(dialog.permanent_screen_combo)
+    assert page(3).isAncestorOf(dialog.atem_ip_input), "ATEM gehört in den Reiter Bild"
+    assert page(4).isAncestorOf(dialog.site_url_input) and not page(2).isAncestorOf(dialog.site_checkbox)
     for key in LEGACY_KEYS:                                   # alte Einstellungen (auch die PIN im Klartext) werden entfernt
         app_settings().setValue(key, "alt")
     window.remote.configure()
@@ -1682,6 +1679,8 @@ def main() -> int:
             action("camera_fullscreen", {"index": 0}, expect=409)
             action("sync_now", expect=409)
             action("atem", {"kind": "zzz"}, expect=400)
+            action("atem_channel", {"channel": 9}, expect=400)
+            action("atem_channel", {"channel": 2}, expect=409)
             action("select", {"rowid": "x"}, expect=400)
             action("gibt_es_nicht", expect=404)
 
@@ -1783,6 +1782,102 @@ def main() -> int:
     window.handle_escape()           # Esc schließt zuerst die Galerie
     settle()
     assert window.gallery_window is None, "Esc hat die Galerie nicht geschlossen"
+
+    # Musik und Video in der Folge: Platzhalter-Vorschau, Reihenfolge ändern, wieder entfernen
+    from PyQt6.QtCore import Qt as QtRole
+    from services import media_kinds
+    assert media_kinds.kind_of("a.MP3") == "audio" and media_kinds.kind_of("b.mov") == "video" and media_kinds.kind_of("c.png") is None
+    assert media_kinds.move([1, 2, 3, 4], 3, 0) == [4, 1, 2, 3] and media_kinds.move([1, 2], 0, 9) == [2, 1]
+    (folder / "lied.mp3").write_bytes(b"ID3")
+    (folder / "film.mp4").write_bytes(b"x")
+    added, failed = panel.add_paths([str(folder / "lied.mp3"), str(folder / "film.mp4")])
+    assert added == 2 and not failed and panel.count() == 5, "Musik/Video wurden nicht aufgenommen"
+    original = [os.path.basename(p) for p in panel.paths()]
+    assert panel.move_row(3, 0) and os.path.basename(panel.paths()[0]) == "lied.mp3", "Reihenfolge ändern klappt nicht"
+    assert panel.list.count() == 5 and panel.list.item(0).data(QtRole.ItemDataRole.UserRole) is not None
+    assert not panel.move_row(0, 0) and not panel.move_row(9, 0)
+    panel.remove_row(0)
+    panel.remove_row([os.path.basename(p) for p in panel.paths()].index("film.mp4"))
+    assert [os.path.basename(p) for p in panel.paths()] == original[:3], "Aufräumen nach dem Test fehlgeschlagen"
+
+    # PowerPoint: wird als Dateityp angenommen; ohne LibreOffice kommt ein Hinweis statt eines Absturzes
+    from services import pdf_pages as _pp
+    assert _pp.is_presentation("a.PPTX") and not _pp.is_presentation("a.pdf")
+    from ui.images_panel import is_sequence_file as _isf
+    assert _isf("folien.pptx")
+
+    # Reihenfolge per Maus ziehen (Signal der Liste) und Musik-Leiste
+    first_two = panel.paths()[:2]
+    panel.list.row_moved.emit(0, 1)
+    assert panel.paths()[:2] == first_two[::-1], "Ziehen ändert die Reihenfolge nicht"
+    panel.list.row_moved.emit(0, 1)
+    assert panel.paths()[:2] == first_two
+    panel.set_audio_state(("lied.mp3", 30000, 180000, True))
+    assert not panel.music_bar.isHidden() and panel.music_time.text() == "0:30 / 3:00"
+    panel.set_audio_state(None)
+    assert panel.music_bar.isHidden()
+
+    # Bilderfolge für einen Termin: vormerken, am Tag in die Ablage, danach löschen
+    from datetime import date as _date, timedelta as _td
+    from ui.image_plan_ui import ImagePlanDialog
+    plans_ctl = window.image_plans
+    event_day = _date.today() + _td(days=2)
+    assert plans_ctl.add_files(event_day, [str(folder / "bild1.png")]) == 1 and len(plans_ctl.plans) == 1
+    plans_ctl.tick()
+    assert panel.count() == 3, "Folge für übermorgen darf heute noch nicht geladen werden"
+    plans_ctl.tick(event_day)
+    assert panel.count() == 4 and plans_ctl.plans[0]["loaded"], "Folge wurde am Termin nicht in die Ablage geladen"
+    ImagePlanDialog(plans_ctl, window).deleteLater()
+    plans_ctl.tick(event_day + _td(days=1))
+    assert panel.count() == 3 and plans_ctl.plans == [], "Folge wurde nach dem Termin nicht gelöscht"
+
+    # Termin bearbeiten: Datei entfernen/verschieben, Datum ändern
+    plans_ctl.add_files(event_day, [str(folder / "bild1.png"), str(folder / "bild2.png")])
+    assert plans_ctl.move_file(event_day.isoformat(), 1, -1)
+    later_day = event_day + _td(days=7)
+    assert plans_ctl.reschedule(event_day.isoformat(), later_day) and plans_ctl.plans[0]["date"] == later_day.isoformat()
+    assert all(os.path.isfile(p) for p in plans_ctl.plans[0]["paths"]), "Dateien sind beim Verschieben des Termins verloren gegangen"
+    assert plans_ctl.remove_file(later_day.isoformat(), 0) and len(plans_ctl.plans[0]["paths"]) == 1
+    plans_ctl.remove(later_day.isoformat())
+    assert plans_ctl.plans == []
+
+    # „Jetzt laden“: Dateien eines künftigen Termins sofort in die Ablage; am Tag selbst nicht doppelt
+    plans_ctl.add_files(event_day, [str(folder / "bild1.png")])
+    now_count = panel.count()
+    assert plans_ctl.load_now(event_day.isoformat()) == 1 and panel.count() == now_count + 1
+    assert plans_ctl.plans[0]["loaded"] and plans_ctl.load_now(event_day.isoformat()) == 0
+    plans_ctl.tick(event_day)
+    assert panel.count() == now_count + 1, "geladener Termin darf am Tag selbst nicht noch einmal laden"
+    plans_ctl.remove(event_day.isoformat())
+    panel.remove_row(panel.count() - 1)
+    assert panel.count() == now_count
+
+    # Datum als Auswahlliste: nächste Sonntage, eigenes Datum wird oben eingefügt
+    from ui.image_plan_ui import DateDropdown
+    dropdown = DateDropdown()
+    assert dropdown.itemData(0) and _date.fromisoformat(dropdown.itemData(0)).weekday() == 6
+    assert dropdown.itemData(dropdown.count() - 1) is None          # „Anderes Datum …“
+    odd_day = _date.today() + _td(days=3)
+    dropdown.select_day(odd_day)
+    assert dropdown.day() == odd_day and dropdown.currentIndex() == 0
+    dropdown.deleteLater()
+
+    # PDF: jede Seite wird ein Bild in der Ablage
+    from PyQt6.QtGui import QPdfWriter, QPainter as _QPainter
+    with tempfile.TemporaryDirectory() as pdf_dir:
+        pdf_path = os.path.join(pdf_dir, "test.pdf")
+        writer = QPdfWriter(pdf_path)
+        pdf_painter = _QPainter(writer)
+        pdf_painter.drawText(200, 400, "Seite 1")
+        writer.newPage()
+        pdf_painter.drawText(200, 400, "Seite 2")
+        pdf_painter.end()
+        before = panel.count()
+        added_pdf, failed_pdf = panel.add_paths([pdf_path])
+        assert added_pdf == 2 and not failed_pdf and panel.count() == before + 2, "PDF-Seiten wurden nicht als Bilder angelegt"
+        panel.remove_row(panel.count() - 1)
+        panel.remove_row(panel.count() - 1)
+        assert panel.count() == before
 
     # ---- Auf dem Beamer ist immer nur eines: Neues schließt, was vorher offen war --------------
     song = window.db.search_songs("p1")[0]
